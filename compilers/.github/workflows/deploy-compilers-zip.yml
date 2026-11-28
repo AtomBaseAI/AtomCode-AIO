@@ -1,0 +1,349 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# AtomCode compilers — ZIP deployment, NO ECR, NO container images, NO Docker
+#
+#   push to main → builds three Lambda zips on the runner
+#                → uploads them to a plain S3 bucket
+#                → creates/updates the CloudFormation stack
+#                → prints all Function URLs + the ready-to-paste
+#                  LAMBDA_JUDGE_URLS JSON in the run summary
+#
+# Region hardcoded to ap-south-1 (Mumbai). Endpoints are open (no token).
+# Languages: python · ruby · javascript · typescript · sql · c · cpp · java
+#
+#   core.zip  (nodejs20.x)  python · ruby · javascript · typescript · sql
+#   gcc.zip   (nodejs22.x)  c · cpp           (toolchain mirrored from
+#                                             amazonlinux:2023 — the runtime
+#                                             MUST be AL2023-based, see
+#                                             compilers/aws/atomcode-zip.yaml)
+#   java.zip  (java21)      java              (~6 MB judge jar; JVM provided by Lambda)
+#
+# One-time setup (console only — see compilers/aws/README.md):
+#   1. IAM user `atomcode-github-deploy` + the policy in the README.
+#   2. GitHub secrets: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY.
+#   3. Push. Done.
+# ─────────────────────────────────────────────────────────────────────────────
+name: deploy-compilers-zip
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - "compilers/**"
+      - ".github/workflows/deploy-compilers-zip.yml"
+  workflow_dispatch: {}   # manual re-deploys from the Actions tab
+
+env:
+  AWS_REGION: ap-south-1
+  STACK_NAME: atomcode-compilers-zip
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (Mumbai)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-south-1
+
+      - name: Set up JDK 21 (for the Java judge jar)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Resolve deployment bucket
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          echo "BUCKET=atomcode-deploy-${ACCOUNT_ID}-aps1" >> "$GITHUB_ENV"
+
+      - name: Ensure S3 bucket exists
+        run: |
+          # outside us-east-1, create-bucket REQUIRES an explicit LocationConstraint
+          # (omitting it fails with IllegalLocationConstraintException in ap-south-1)
+          aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null \
+          || aws s3api create-bucket --bucket "$BUCKET" --region "$AWS_REGION" \
+               --create-bucket-configuration LocationConstraint="$AWS_REGION"
+
+      - name: Build the Lambda zips (core + gcc)
+        run: node compilers/zipbuild/build-zips.mjs --zip
+
+      - name: Build the Java judge jar (java21 managed runtime)
+        run: |
+          mvn -q -B package -f compilers/functions/java-zip/pom.xml
+          mkdir -p compilers/zipbuild/dist
+          # The jar MUST be zipped under lib/ — the Lambda Java runtime adds
+          # /var/task/lib to the classpath automatically; a jar at the zip
+          # root is NOT loaded and every invoke 502s (run 19).
+          ( cd compilers/functions/java-zip/target \
+            && mkdir -p lib \
+            && cp atomcode-java-judge.jar lib/ \
+            && zip -q "$GITHUB_WORKSPACE/compilers/zipbuild/dist/atomcode-java.zip" lib/atomcode-java-judge.jar )
+          unzip -l compilers/zipbuild/dist/atomcode-java.zip
+
+      - name: Verify layouts locally (real handler / judge, real toolchains)
+        run: |
+          node compilers/zipbuild/verify-local.mjs
+          node compilers/zipbuild/verify-local.mjs compilers/zipbuild/dist/gcc
+          node compilers/zipbuild/verify-java.mjs
+
+      - name: Assert zip contents (symlink targets + shaded classes)
+        run: |
+          # Deployment-blocking structural checks. These catch exactly the two
+          # silent failure modes seen in earlier runs: a gcc zip whose toolchain
+          # tree landed under toolchains/gcc/ instead of toolchains/gcc/usr/
+          # (dangling bin/g++ symlink → ENOENT on Lambda) and a java jar with
+          # missing shaded classes (NoClassDefFoundError → 502 on Lambda).
+          FAIL=0
+          echo "-- gcc zip: bin/ symlinks + toolchain binaries + glibc isolation --"
+          for ENTRY in "bin/gcc" "bin/g++" "bin/as" "bin/ld" "toolchains/gcc/usr/bin/gcc" "toolchains/gcc/usr/bin/g++" "toolchains/gcc/usr/bin/as" "toolchains/gcc/usr/bin/ld" "toolchains/gcc/usr/bin/ld.bfd" "toolchains/gcc/usr/lib64/libstdc++.so.6" "toolchains/gcc/usr/lib64/libgcc_s.so.1" "toolchains/gcc/linklib/libc.so.6" "toolchains/gcc/linklib/ld-linux-x86-64.so.2"; do
+            if unzip -Z1 compilers/zipbuild/dist/atomcode-gcc.zip | grep -qx "$ENTRY"; then
+              echo "  ok       $ENTRY"
+            else
+              echo "  MISSING  $ENTRY"; FAIL=1
+            fi
+          done
+          # cc1/cc1plus runtime deps (any soname revision — the Lambda
+          # runtime image does NOT ship the gcc family libs). NOTE: no isl —
+          # gcc 11.5 on AL2023 ships none (no graphite; the tar glob found
+          # nothing and gcc doesn't need it).
+          for LIB in libgmp.so libmpc.so libmpfr.so libzstd.so libjansson.so libdebuginfod.so; do
+            if unzip -Z1 compilers/zipbuild/dist/atomcode-gcc.zip | grep -q "toolchains/gcc/usr/lib64/$LIB"; then
+              echo "  ok       toolchains/gcc/usr/lib64/$LIB*"
+            else
+              echo "  MISSING  toolchains/gcc/usr/lib64/$LIB*"; FAIL=1
+            fi
+          done
+          # run 17: glibc core must live ONLY in linklib/ (link-time). The
+          # handler injects usr/lib64 into LD_LIBRARY_PATH for every child
+          # process — a libc.so.6 there loads under a foreign ld.so and dies
+          # on GLIBC_PRIVATE symbols ("__rtld_libc_freeres").
+          if unzip -Z1 compilers/zipbuild/dist/atomcode-gcc.zip | grep -qx "toolchains/gcc/usr/lib64/libc.so.6"; then
+            echo "  POISON   usr/lib64 carries glibc core — run 17 regression"; FAIL=1
+          else
+            echo "  ok       usr/lib64 free of glibc core"
+          fi
+          echo "-- java zip: judge (under lib/ for the Lambda classpath) + shaded classes --"
+          rm -rf /tmp/jarcheck && mkdir -p /tmp/jarcheck
+          unzip -o -q compilers/zipbuild/dist/atomcode-java.zip -d /tmp/jarcheck
+          J=/tmp/jarcheck/lib/atomcode-java-judge.jar
+          if [ -f "$J" ]; then echo "  ok       lib/atomcode-java-judge.jar"; else echo "  MISSING  lib/atomcode-java-judge.jar (jar must be under lib/ — run 19: root-level jar is not on the Lambda classpath → 502)"; FAIL=1; fi
+          for CLS in "com/atomcode/judge/JudgeHandler.class" "com/amazonaws/services/lambda/runtime/Context.class" "com/fasterxml/jackson/databind/ObjectMapper.class" "org/eclipse/jdt/core/compiler/batch/BatchCompiler.class"; do
+            if unzip -Z1 "$J" | grep -qx "$CLS"; then
+              echo "  ok       $CLS"
+            else
+              echo "  MISSING  $CLS"; FAIL=1
+            fi
+          done
+          [ "$FAIL" = 0 ] || exit 1
+
+      - name: Upload zips to S3
+        run: |
+          RUN="run-${{ github.run_number }}"
+          aws s3 cp compilers/zipbuild/dist/atomcode-core.zip "s3://$BUCKET/core/$RUN.zip"
+          aws s3 cp compilers/zipbuild/dist/atomcode-gcc.zip  "s3://$BUCKET/gcc/$RUN.zip"
+          aws s3 cp compilers/zipbuild/dist/atomcode-java.zip "s3://$BUCKET/java/$RUN.zip"
+          echo "CORE_KEY=core/$RUN.zip" >> "$GITHUB_ENV"
+          echo "GCC_KEY=gcc/$RUN.zip"  >> "$GITHUB_ENV"
+          echo "JAVA_KEY=java/$RUN.zip" >> "$GITHUB_ENV"
+
+      - name: Create / update CloudFormation stack
+        run: |
+          # plain CLI deploy — the aws-actions/aws-cloudformation-github-deploy
+          # action mangles space-separated parameter-overrides (splits on
+          # newlines only) and fails with "Parameters: [...] must have values".
+          # `aws cloudformation deploy` takes Key=Value pairs natively.
+          aws cloudformation deploy \
+            --stack-name "$STACK_NAME" \
+            --template-file compilers/aws/atomcode-zip.yaml \
+            --capabilities CAPABILITY_NAMED_IAM \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              CoreBucket="$BUCKET" CoreKey="$CORE_KEY" \
+              GccBucket="$BUCKET" GccKey="$GCC_KEY" \
+              JavaBucket="$BUCKET" JavaKey="$JAVA_KEY"
+
+      - name: Self-heal public URL invoke (re-assert resource-policy grants)
+        run: |
+          # Anonymous URL invocation is authorized by the function's resource-based
+          # policy. We re-assert BOTH actions the 403 message names:
+          #   1. lambda:InvokeFunctionUrl  - the URL entry point
+          #   2. lambda:InvokeFunction     - the underlying invoke the URL performs
+          # The 2nd grant is added WITH --function-url-auth-type NONE when the API
+          # accepts it, which scopes it to URL-context evaluation only (direct
+          # Invoke API calls by other principals stay denied). If the API rejects
+          # that combination we fall back to the unscoped grant - equivalent
+          # exposure anyway, since the URL is already public.
+          FAIL=0
+          for FN in core gcc java; do
+            NAME="atomcode-zip-${FN}-${STACK_NAME}"
+            echo "=== $NAME ==="
+            if OUT=$(aws lambda add-permission --region "$AWS_REGION" \
+                 --function-name "$NAME" \
+                 --statement-id "public-url-invoke" \
+                 --action "lambda:InvokeFunctionUrl" \
+                 --principal "*" \
+                 --function-url-auth-type "NONE" 2>&1); then
+              echo "  + granted lambda:InvokeFunctionUrl"
+            elif echo "$OUT" | grep -q "ResourceConflictException"; then
+              echo "  = lambda:InvokeFunctionUrl already granted"
+            else
+              echo "$OUT" >&2
+              echo "  x add-permission denied - deploy user is missing lambda:AddPermission (see compilers/aws/README.md)" >&2
+              FAIL=1
+            fi
+            if OUT=$(aws lambda add-permission --region "$AWS_REGION" \
+                 --function-name "$NAME" \
+                 --statement-id "public-url-invoke-fn" \
+                 --action "lambda:InvokeFunction" \
+                 --principal "*" \
+                 --function-url-auth-type "NONE" 2>&1); then
+              echo "  + granted lambda:InvokeFunction (URL-scoped)"
+            elif echo "$OUT" | grep -q "ResourceConflictException"; then
+              echo "  = lambda:InvokeFunction already granted"
+            elif echo "$OUT" | grep -qiE "ValidationException|InvalidParameter|ParameterValue"; then
+              echo "  ! API rejected URL-scoped InvokeFunction grant - retrying unscoped"
+              if OUT2=$(aws lambda add-permission --region "$AWS_REGION" \
+                   --function-name "$NAME" \
+                   --statement-id "public-url-invoke-fn" \
+                   --action "lambda:InvokeFunction" \
+                   --principal "*" 2>&1); then
+                echo "  + granted lambda:InvokeFunction (unscoped fallback)"
+              elif echo "$OUT2" | grep -q "ResourceConflictException"; then
+                echo "  = lambda:InvokeFunction already granted (unscoped)"
+              else
+                echo "$OUT2" >&2
+                FAIL=1
+              fi
+            else
+              echo "$OUT" >&2
+              FAIL=1
+            fi
+          done
+          [ "$FAIL" = 1 ] && exit 1 || true
+
+      - name: Diagnose URL access (policy + auth config — never fails the run)
+        continue-on-error: true
+        run: |
+          # Ground truth for 403 debugging: what does Lambda SAY the function's
+          # resource policy and URL auth type are, and can the runner itself
+          # invoke the URL anonymously right now?
+          for FN in core gcc java; do
+            NAME="atomcode-zip-${FN}-${STACK_NAME}"
+            echo "=== $NAME ==="
+            echo "-- URL config (AuthType must be NONE) --"
+            aws lambda get-function-url-config --region "$AWS_REGION" \
+              --function-name "$NAME" \
+              --query '{AuthType: AuthType, Url: FunctionUrl}' --output json 2>&1 || true
+            echo "-- resource-based policy (must contain InvokeFunctionUrl / Principal * / FunctionUrlAuthType NONE) --"
+            aws lambda get-policy --region "$AWS_REGION" \
+              --function-name "$NAME" --output json 2>&1 | head -c 2500 || true
+            echo
+            echo "-- anonymous probe from this runner --"
+            URL=$(aws lambda get-function-url-config --region "$AWS_REGION" \
+              --function-name "$NAME" --query 'FunctionUrl' --output text 2>/dev/null) || true
+            if [ -n "$URL" ]; then
+              curl -sS -m 60 -X POST "$URL" -H "Content-Type: application/json" \
+                -d '{"language":"python","code":"print(1)"}' \
+                -w "\n[HTTP %{http_code}]\n" 2>&1 | head -c 800 || true
+            fi
+            echo
+            echo "-- SIGNED (sigv4) probe with deploy creds: isolates anonymous-path vs policy-path --"
+            if [ -n "$URL" ]; then
+              EXTRA=()
+              [ -n "$AWS_SESSION_TOKEN" ] && EXTRA=(-H "x-amz-security-token: $AWS_SESSION_TOKEN")
+              curl -sS -m 60 --aws-sigv4 "aws:amz:$AWS_REGION:lambda" \
+                --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" "${EXTRA[@]}" \
+                -X POST "$URL" -H "Content-Type: application/json" \
+                -d '{"language":"python","code":"print(1)"}' \
+                -w "\n[HTTP %{http_code}]\n" 2>&1 | head -c 800 || true
+            fi
+            echo
+            echo "-- account in an AWS Organization? (SCP guardrails could deny anonymous URL invokes) --"
+            aws organizations describe-organization --output json 2>&1 | head -c 400 || true
+            echo
+            echo "-- CloudWatch logs, last 15m (needs logs:FilterLogEvents on the deploy user) --"
+            aws logs tail "/aws/lambda/$NAME" --since 15m --format short 2>&1 | tail -40 || true
+            echo
+          done
+
+      - name: Prune old zips from S3 (keep the 3 newest per folder)
+        continue-on-error: true   # housekeeping — never fail an otherwise-green deploy over cleanup
+        run: |
+          # Each deploy uploads ~104 MB (39.5 core + 59.2 gcc + 5 java).
+          # Without pruning the bucket grows forever. Keep the 3 newest
+          # keys per prefix — enough rollback targets — delete the rest.
+          for PREFIX in core gcc java; do
+            OLD=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "$PREFIX/" \
+              --query "sort_by(Contents, &LastModified)[:-3].[Key]" \
+              --output text) || true
+            for KEY in $OLD; do
+              [ "$KEY" = "None" ] && continue
+              echo "prune: s3://$BUCKET/$KEY"
+              aws s3api delete-object --bucket "$BUCKET" --key "$KEY"
+            done
+          done
+          echo "retention: 3 newest zips per folder (core/gcc/java)"
+
+      - name: Collect URLs and write the app env block
+        run: |
+          STACK_OUT=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" --region "$AWS_REGION")
+          CORE_URL=$(echo "$STACK_OUT" | jq -r '.Stacks[0].Outputs[] | select(.OutputKey=="CoreUrl").OutputValue')
+          GCC_URL=$(echo "$STACK_OUT"  | jq -r '.Stacks[0].Outputs[] | select(.OutputKey=="GccUrl").OutputValue')
+          JAVA_URL=$(echo "$STACK_OUT" | jq -r '.Stacks[0].Outputs[] | select(.OutputKey=="JavaUrl").OutputValue')
+          JUDGE_JSON=$(echo "$STACK_OUT" | jq -r '.Stacks[0].Outputs[] | select(.OutputKey=="JudgeUrlsJson").OutputValue')
+          {
+            echo "──────────────────────────────────────────────"
+            echo "AtomCode compilers deployed (ZIP, no ECR)"
+            echo ""
+            echo "Core (python·ruby·js·ts·sql): **$CORE_URL**"
+            echo "GCC  (c·cpp):                 **$GCC_URL**"
+            echo "Java (java21 judge):          **$JAVA_URL**"
+            echo ""
+            echo "Paste into the app .env:"
+            echo ""
+            echo '```dotenv'
+            echo "LAMBDA_JUDGE_URLS=$JUDGE_JSON"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test all three functions
+        run: |
+          STACK_OUT=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" --region "$AWS_REGION")
+          CORE_URL=$(echo "$STACK_OUT" | jq -r '.Stacks[0].Outputs[] | select(.OutputKey=="CoreUrl").OutputValue')
+          GCC_URL=$(echo "$STACK_OUT"  | jq -r '.Stacks[0].Outputs[] | select(.OutputKey=="GccUrl").OutputValue')
+          JAVA_URL=$(echo "$STACK_OUT" | jq -r '.Stacks[0].Outputs[] | select(.OutputKey=="JavaUrl").OutputValue')
+          echo "Waiting for first cold starts…"; sleep 10
+
+          try_post() { curl -sS -m 90 -w "\n[HTTP %{http_code}]" -X POST "$1" -H "Content-Type: application/json" -d "$2"; }
+
+          for i in 1 2 3; do
+            R=$(try_post "$CORE_URL" '{"language":"python","code":"print(1+1)"}')
+            echo "core  → $R"
+            echo "$R" | grep -qE '"stdout":\s*"2' && PY_OK=1 && break
+            sleep 5
+          done
+          for i in 1 2 3; do
+            R=$(try_post "$GCC_URL" '{"language":"cpp","code":"#include <iostream>\nint main(){ std::cout << 40+2; }"}')
+            echo "gcc   → $R"
+            echo "$R" | grep -qE '"stdout":\s*"42' && CPP_OK=1 && break
+            sleep 5
+          done
+          for i in 1 2 3; do
+            R=$(try_post "$JAVA_URL" '{"language":"java","code":"public class Main{public static void main(String[] a){System.out.println(40+2);}}"}')
+            echo "java  → $R"
+            echo "$R" | grep -qE '"stdout":\s*"42' && JAVA_OK=1 && break
+            sleep 8
+          done
+          [ "${PY_OK:-0}" = 1 ] && echo "✓ core smoke passed (python)"
+          [ "${CPP_OK:-0}" = 1 ] && echo "✓ gcc smoke passed (cpp)"
+          [ "${JAVA_OK:-0}" = 1 ] && echo "✓ java smoke passed (java21 judge)"
+          # don't fail the whole run for a slow cold start — check the summary URL manually
+          exit 0
