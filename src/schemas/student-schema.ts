@@ -68,6 +68,53 @@ export const StudentPasswordResetSchema = z.object({
 })
 
 /**
+ * Public "forgot password" request submitted from the login screen after a
+ * failed sign-in. Every field must match the student's stored profile for
+ * the request to be accepted (validated server-side).
+ */
+export const PasswordResetRequestSchema = z.object({
+    email: z.string().email({
+        message: "Email is required",
+    }),
+    rollnumber: z.string().min(1, {
+        message: "Rollnumber is required",
+    }),
+    batch: z.string().min(1, {
+        message: "Batch is required",
+    }),
+    department: z.string().min(1, {
+        message: "Department is required",
+    }),
+})
+
+/**
+ * Admin-side resolution of a reset request: same contract as the table's
+ * reset modal — no password → default (the student's rollnumber).
+ */
+export const ResolveResetRequestSchema = z.object({
+    id: z.string(),
+    password: z.string().optional(),
+})
+
+/** One row of the /students/resetpasswords table (admin/superadmin). */
+export const PasswordResetRequestTableSchema = z.object({
+    id: z.string(),
+    email: z.string(),
+    rollnumber: z.string().nullable(),
+    batch: z.string().nullable(),
+    department: z.string().nullable(),
+    section: z.string().nullable(),
+    name: z.string().nullable(),
+    status: z.string(),
+    createdAt: z.date(),
+    isActive: z.boolean(),
+})
+
+export type PasswordResetRequestTableType = z.infer<
+    typeof PasswordResetRequestTableSchema
+>
+
+/**
  * One student record inside a JSON import file (admin/students import).
  * Core identity fields are required; contact/social fields are optional.
  * Password is never part of the file — imported students get the default.

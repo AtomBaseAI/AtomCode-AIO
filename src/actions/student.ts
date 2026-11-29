@@ -1,5 +1,4 @@
 "use server"
-import { randomBytes } from "crypto"
 import { db } from "@/lib/db"
 import type { Prisma } from "@prisma/client"
 // import bcrypt from 'bcryptjs'
@@ -9,13 +8,6 @@ import { AddStudentSchema, DeleteStudentSchema, StudentPasswordResetSchema, Stud
 import { genSaltSync, hashSync } from 'bcrypt-ts';
 import { requireAdmin } from "@/lib/action-guards";
 import { bumpTokenVersion } from "@/lib/auth-validate";
-
-/**
- * One-time reset password: "Atom-" + 6 base64url chars. Returned ONCE in
- * the success message and hashed at rest — no shared default passwords.
- */
-const generateOneTimePassword = () =>
-    `Atom-${randomBytes(4).toString("base64url")}`;
 
 export const addstudent = async (values: z.infer<typeof AddStudentSchema>) => {
     const session = await requireAdmin();
@@ -132,10 +124,13 @@ export const updatestudent = async (
 
 
 /**
- * Admin-side reset — issues a RANDOM one-time password instead of a shared
- * default. No current password needed (the admin is acting on someone
- * else's account), but the caller must be an authenticated admin. The OTP
- * is returned once in the success message and old sessions are revoked.
+ * Admin-side password reset with two modes:
+ * - Custom password: a non-empty `values.password` (min 6 chars) is used as-is.
+ * - Default reset: no password → the student's ROLLNUMBER becomes their
+ *   password (matches the "default password = rollnumber" convention).
+ * No current password needed (the admin is acting on someone else's
+ * account), but the caller must be an authenticated admin. Old sessions
+ * are revoked either way.
  */
 export const resetpasswordstudent = async (
     values: z.infer<typeof StudentPasswordResetSchema>
@@ -146,14 +141,30 @@ export const resetpasswordstudent = async (
     const uid = values.id;
     const student = await db.user.findUnique({
         where: { id: uid },
-        select: { id: true },
+        select: { id: true, rollnumber: true },
     });
     if (!student) return { error: "Student not found." };
 
-    const oneTimePassword = generateOneTimePassword();
+    const custom = values.password?.trim();
+    if (custom && custom.length < 6) {
+        return { error: "Custom password must be at least 6 characters." };
+    }
+
+    let newPassword = custom ?? "";
+    let hint = "";
+    if (!newPassword) {
+        // Default reset — the rollnumber is the password.
+        if (!student.rollnumber || !student.rollnumber.trim()) {
+            return {
+                error: "This student has no rollnumber on file — enter a custom password instead.",
+            };
+        }
+        newPassword = student.rollnumber.trim();
+        hint = ` (default: rollnumber ${newPassword})`;
+    }
+
     const salt = genSaltSync(10);
-    const hashedPassword = hashSync(oneTimePassword, salt);
-    // const hashedPassword = await bcrypt.hash(password, 10)
+    const hashedPassword = hashSync(newPassword, salt);
     await db.user.update({
         where: {
             id: uid
@@ -165,8 +176,10 @@ export const resetpasswordstudent = async (
     // Old sessions (JWT jv frozen at sign-in) must not survive a reset.
     await bumpTokenVersion("user", uid);
 
+    revalidatePath("/admin/students");
+
     return {
-        success: `One-time password: ${oneTimePassword} — share it with the student now; it is not shown again.`,
+        success: `Password reset successfully${hint}. Share it with the student now.`,
     }
 }
 

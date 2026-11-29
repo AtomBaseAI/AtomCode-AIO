@@ -11,12 +11,23 @@
 // rejects every desktop API call including token minting.
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { LoaderIcon, Monitor, Globe } from "lucide-react";
 
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 import { updateUserAccessSetting } from "@/actions/settings";
 
@@ -53,6 +64,12 @@ export function UserAccessSettings({ initial }: { initial: UserAccessConfig }) {
   const [values, setValues] = useState<UserAccessConfig>(initial);
   const [pending, startTransition] = useTransition();
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  // Confirmation dialog state — the switch writes only after Confirm.
+  const [confirmRow, setConfirmRow] = useState<{
+    row: (typeof ROWS)[number];
+    next: boolean;
+  } | null>(null);
+  const router = useRouter();
 
   const toggle = (
     row: (typeof ROWS)[number],
@@ -87,6 +104,9 @@ export function UserAccessSettings({ initial }: { initial: UserAccessConfig }) {
               "Both channels are off — students cannot access the platform until one is re-enabled."
             );
           }
+          // Sync the router cache with the saved value so re-visiting the
+          // settings page never shows the pre-toggle state.
+          router.refresh();
         }
       } catch {
         setValues((v) => ({
@@ -134,7 +154,7 @@ export function UserAccessSettings({ initial }: { initial: UserAccessConfig }) {
                   id={row.key}
                   checked={isEnabled}
                   disabled={pending && savingKey === row.key}
-                  onCheckedChange={(checked) => toggle(row, checked)}
+                  onCheckedChange={(checked) => setConfirmRow({ row, next: checked })}
                   aria-label={row.title}
                 />
               </div>
@@ -152,6 +172,49 @@ export function UserAccessSettings({ initial }: { initial: UserAccessConfig }) {
           until at least one is re-enabled.
         </p>
       )}
+
+      {/* Confirmation dialog — flips only after Confirm */}
+      <AlertDialog
+        open={confirmRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRow(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirmRow?.next
+                ? `Enable ${confirmRow.row.title}?`
+                : `Disable ${confirmRow?.row.title}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmRow
+                ? confirmRow.next
+                  ? `Students will be able to sign in and use the platform through this channel again.`
+                  : `${confirmRow.row.offHint} The change blocks this channel server-side too, effective immediately.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                if (!confirmRow) return;
+                const { row, next } = confirmRow;
+                setConfirmRow(null);
+                toggle(row, next);
+              }}
+              disabled={pending}
+            >
+              {(pending || savingKey !== null) && (
+                <LoaderIcon className="mr-2 h-4 w-4 animate-spin" />
+              )}
+              Confirm
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

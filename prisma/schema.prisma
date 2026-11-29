@@ -169,6 +169,38 @@ model User {
   userAssessmentCodeData userAssessmentCodeData[]
   UserAssessmentData     UserAssessmentData[]
   activityDays           UserActivityDay[]
+  passwordResetRequests  PasswordResetRequest[]
+}
+
+/**
+ * Student "forgot password" requests raised from the login screen after a
+ * failed sign-in. The student proves identity with email + rollnumber +
+ * batch + department (ALL must match a User row) and the request lands in
+ * Admin/Super-admin → Students → Reset Requests for review:
+ *  - approve  → password is reset (custom, or default = rollnumber)
+ *  - reject   → dismissed
+ * status: PENDING (awaiting review) | RESOLVED (password reset) | REJECTED.
+ * One PENDING request per user at a time (enforced in the submit action).
+ */
+model PasswordResetRequest {
+  id         String    @id @default(cuid())
+  userId     String
+  // Snapshot of the submitted identity fields — the request stays readable
+  // even if the student's profile changes before an admin reviews it.
+  email      String
+  rollnumber String?
+  batch      String?
+  department String?
+  status     String    @default("PENDING")
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+  // Admin/Super-admin email of whoever handled the request (audit trail).
+  resolvedBy String?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
 }
 
 /**

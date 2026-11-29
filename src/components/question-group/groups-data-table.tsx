@@ -32,9 +32,6 @@ import {
 import { DataTableColumnHeader } from "@/components/data-tables/data-table-column-header"
 import { DataTablePagination } from "@/components/data-tables/data-table-pagination"
 import { DataTableViewOptions } from "@/components/data-tables/data-table-view-options"
-import { makeSelectColumn } from "@/components/data-tables/select-column"
-import { BulkActionBar } from "@/components/data-tables/bulk-action-bar"
-import { BulkActionButton } from "@/components/data-tables/bulk-action-button"
 import { GroupFormDialog } from "@/components/question-group/group-form-dialog"
 import { GroupExportDialog } from "@/components/question-group/group-export-dialog"
 import { GroupDeleteDialog } from "@/components/question-group/group-delete-dialog"
@@ -260,24 +257,25 @@ export function GroupsDataTable({ data, canExport = false, canToggleHidden = fal
         React.useState<VisibilityState>({})
     const [columnFilters, setColumnFilters] =
         React.useState<ColumnFiltersState>([])
-    const [rowSelection, setRowSelection] = React.useState({})
 
-    const allColumns = React.useMemo<ColumnDef<QuestionGroupRow>[]>(
-        () => [makeSelectColumn<QuestionGroupRow>(), ...getGroupColumns(canExport, canToggleHidden)],
+    // No row-selection / multi-select — question groups are managed
+    // (edit / export / hide / delete) through the per-row actions only.
+    const columns = React.useMemo<ColumnDef<QuestionGroupRow>[]>(
+        () => getGroupColumns(canExport, canToggleHidden),
         [canExport, canToggleHidden]
     )
 
     const table = useReactTable({
         data,
-        columns: allColumns,
+        columns,
         state: {
             sorting,
             columnVisibility,
             columnFilters,
-            rowSelection,
         },
-        enableRowSelection: true,
-        onRowSelectionChange: setRowSelection,
+        // Multi-select is intentionally off — also hides the "rows selected"
+        // summary in the pagination bar.
+        enableRowSelection: false,
         onSortingChange: setSorting,
         onColumnFiltersChange: setColumnFilters,
         onColumnVisibilityChange: setColumnVisibility,
@@ -349,9 +347,6 @@ export function GroupsDataTable({ data, canExport = false, canToggleHidden = fal
                             table.getRowModel().rows.map((row) => (
                                 <TableRow
                                     key={row.id}
-                                    data-state={
-                                        row.getIsSelected() && "selected"
-                                    }
                                 >
                                     {row.getVisibleCells().map((cell) => (
                                         <TableCell key={cell.id}>
@@ -377,34 +372,6 @@ export function GroupsDataTable({ data, canExport = false, canToggleHidden = fal
                 </Table>
             </div>
             <DataTablePagination table={table} />
-            <BulkActionBar table={table}>
-                <BulkActionButton
-                    table={table}
-                    action={async (ids) => {
-                        const res = await fetch("/api/question-groups", {
-                            method: "DELETE",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ ids }),
-                        })
-                        const data = await res.json().catch(() => ({}))
-                        if (!res.ok)
-                            return {
-                                error:
-                                    (data as { error?: string }).error ??
-                                    "Failed to delete question groups.",
-                            }
-                        return {
-                            success:
-                                (data as { success?: string }).success ??
-                                "Question group(s) deleted.",
-                        }
-                    }}
-                    label="Delete"
-                    dialogTitle="Delete selected question groups"
-                    dialogDescription="Groups are removed and their questions are cascade-deleted with them. This action cannot be undone."
-                    requirePhrase
-                />
-            </BulkActionBar>
         </div>
     )
 }

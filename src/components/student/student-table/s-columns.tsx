@@ -8,6 +8,7 @@ import { bathces, departments, sections } from "@/components/data-tables/data-ta
 import { DataTableColumnHeader } from "@/components/data-tables/data-table-column-header"
 
 import DeleteStudent from "@/components/student/student-table/s-delete"
+import ResetPasswordStudent from "@/components/student/student-reset-model"
 import { StudentTableType } from "@/schemas/student-schema"
 import SEdit from "./s-edit"
 
@@ -174,6 +175,11 @@ export const columns: ColumnDef<StudentTableType>[] = [
         <div className="flex items-center">
           <span className="flex gap-2">
             <SEdit student={row.original} />
+            <ResetPasswordStudent
+              uid={id}
+              rollnumber={row.original.rollnumber}
+              studentName={row.original.name}
+            />
             <DeleteStudent uid={id} />
           </span>
         </div>

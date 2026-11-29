@@ -8,6 +8,7 @@ import { departments, } from "@/components/data-tables/data-table-config-data"
 import { DataTableColumnHeader } from "@/components/data-tables/data-table-column-header"
 import DeleteStaff from "./stf-delete"
 import STFEdit from "./stf-edit"
+import ResetPasswordStaff from "@/components/staff/staff-reset-model"
 import { StaffTableType } from "@/schemas/staff-schema"
 
 export const columns: ColumnDef<StaffTableType>[] = [
@@ -134,6 +135,11 @@ export const columns: ColumnDef<StaffTableType>[] = [
         <div className="flex items-center">
           <span className="flex gap-2">
             <STFEdit staff={row.original} />
+            <ResetPasswordStaff
+              uid={id}
+              staffnumber={row.original.staffnumber}
+              staffName={row.original.name}
+            />
             <DeleteStaff uid={id} />
           </span>
         </div>

@@ -68,7 +68,11 @@ const EditStudent = async ({ params }: { params: Promise<{ uid: string}> }) => {
                             <h4 className="text-primary font-bold">Account Details</h4>
                             <div className="flex gap-4">
                                 <EditStudentForm student={studentx} />
-                                <ResetPasswordStudent uid={uid} />
+                                <ResetPasswordStudent
+                                    uid={uid}
+                                    rollnumber={student?.rollnumber}
+                                    studentName={student?.name}
+                                />
                                 <BackBtn />
                             </div>
                         </div>

@@ -24,7 +24,7 @@ export default async function AdminsData() {
         <div className="flex flex-wrap items-center justify-between gap-2 space-y-2">
           <div>
             <p className="text-xl font-semibold tracking-tight text-muted-foreground">
-              All Admins
+              All Admins : {admins.length}
             </p>
             <p className="text-sm text-muted-foreground">
               Admin accounts can sign in to the full admin panel. Only the super

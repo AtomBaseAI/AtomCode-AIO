@@ -13,6 +13,7 @@
 // which credential is actually in effect.
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { BadgeCheck, Bot, CircleOff, KeyRound, LoaderIcon } from "lucide-react";
 
@@ -22,6 +23,16 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { updateAiAssistantSettings } from "@/actions/settings";
 
 export type AiAssistantConfig = {
@@ -46,6 +57,9 @@ export function AiAssistantSettings({ initial }: { initial: AiAssistantConfig })
   const [pending, startTransition] = useTransition();
   const [toggling, setToggling] = useState(false);
   const [savingField, setSavingField] = useState<"key" | "model" | "clear-key" | "clear-model" | null>(null);
+  // Confirmation dialog state — the switch writes only after Confirm.
+  const [confirmNext, setConfirmNext] = useState<boolean | null>(null);
+  const router = useRouter();
 
   /** Master switch — saves immediately, reverts on failure. */
   const toggleEnabled = (next: boolean) => {
@@ -64,6 +78,9 @@ export function AiAssistantSettings({ initial }: { initial: AiAssistantConfig })
               ? "ATOM AI Assistant enabled — visible to students"
               : "ATOM AI Assistant turned off — hidden from students"
           );
+          // Sync the router cache with the saved value so re-visiting the
+          // settings page never shows the pre-toggle state.
+          router.refresh();
         }
       } catch {
         setEnabled(prev);
@@ -176,7 +193,7 @@ export function AiAssistantSettings({ initial }: { initial: AiAssistantConfig })
             id="ai-assistant-enabled"
             checked={enabled}
             disabled={toggling}
-            onCheckedChange={toggleEnabled}
+            onCheckedChange={(next) => setConfirmNext(next)}
             aria-label="Toggle ATOM AI Assistant"
           />
         </div>
@@ -296,6 +313,44 @@ export function AiAssistantSettings({ initial }: { initial: AiAssistantConfig })
           every new ATOM AI request immediately.
         </p>
       </div>
+
+      {/* Confirmation dialog — the master switch writes only after Confirm */}
+      <AlertDialog
+        open={confirmNext !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmNext(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirmNext
+                ? "Enable ATOM AI Assistant?"
+                : "Turn off ATOM AI Assistant?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmNext
+                ? "Students will see the ATOM AI tutor on their submitted practice code again."
+                : "The tutor will disappear from every student account and all AI requests will be blocked server-side, effective immediately."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={toggling}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                const next = confirmNext;
+                setConfirmNext(null);
+                if (next !== null) toggleEnabled(next);
+              }}
+              disabled={toggling}
+            >
+              {toggling && <LoaderIcon className="mr-2 h-4 w-4 animate-spin" />}
+              Confirm
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

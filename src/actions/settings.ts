@@ -138,8 +138,13 @@ export const updatePlatformSetting = async (
     }
     // The login/register pages render from these settings — keep their caches
     // fresh so a toggle is never served stale (prod builds bake them).
+    // The settings page itself is revalidated too, otherwise the client router
+    // cache serves the pre-toggle values when the admin navigates back and
+    // the Switch appears to "glitch back" to its old state.
     revalidatePath("/login");
     revalidatePath("/register");
+    revalidatePath("/admin/settings");
+    revalidatePath("/superadmin/settings");
     return { success: "Setting saved!", ...(generatedCode ? { code: generatedCode } : {}) };
   } catch {
     return { error: "Something went wrong!" };
@@ -193,6 +198,8 @@ export const updateBrandingSettings = async (
       poweredbyName: validated.data.poweredbyName,
       poweredbyUrl: validated.data.poweredbyUrl,
     });
+    revalidatePath("/admin/settings");
+    revalidatePath("/superadmin/settings");
     return { success: "Client details saved!" };
   } catch {
     return { error: "Something went wrong!" };
@@ -206,6 +213,8 @@ export const resetBrandingSettings = async () => {
 
   try {
     await resetBrandingRows();
+    revalidatePath("/admin/settings");
+    revalidatePath("/superadmin/settings");
     return { success: "Client details reset to defaults!" };
   } catch {
     return { error: "Something went wrong!" };
@@ -283,8 +292,12 @@ export const updateUserAccessSetting = async (
     await setUserAccessSetting(key, String(value));
     // The flags are read on student sign-in, student pages and desktop API
     // calls — keep the sign-in surface fresh so a toggle applies instantly.
+    // Also revalidate the settings pages so the switch never snaps back to
+    // a stale value on client-side navigation.
     revalidatePath("/login");
     revalidatePath("/student");
+    revalidatePath("/admin/settings");
+    revalidatePath("/superadmin/settings");
     return { success: "Setting saved!" };
   } catch {
     return { error: "Something went wrong!" };

@@ -4,7 +4,7 @@
 >
 > **Every** credential in this document is a PUBLIC repo default, including:
 > - `superadmin@atomcode.dev` / `Mr@1811321` (super admin)
-> - auth code `0000` (super-admin second factor)
+> - auth code `1997` (super-admin second factor)
 > - `admin@atom.com` / `Admin@Atom`, `staff@atom.com` / `Staff@Atom`, `student@atom.com` / `User@Atom`, and all other rows in the matrix below
 >
 > Anyone who can read this repository can log into any account created with

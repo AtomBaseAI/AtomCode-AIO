@@ -10,7 +10,6 @@
 // admins nor ever touch billing data — even by calling the action directly.
 
 import * as z from "zod";
-import { randomBytes } from "crypto";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { compareSync, genSaltSync, hashSync } from "bcrypt-ts";
@@ -20,11 +19,11 @@ import { unstable_update } from "@/auth";
 import { getSuperAdminAuthCode, setSuperAdminAuthCode } from "@/lib/superadmin-settings";
 import {
     AddAdminSchema,
+    AdminManagePasswordResetSchema,
     AdminUpdateSchema,
     AuthCodeSchema,
     BatchBillingActionSchema,
     BatchBillingSchema,
-    DeleteAdminSchema,
     DeleteAdminSecureSchema,
     DisableBatchBillingSchema,
 } from "@/schemas/admin-manage-schema";
@@ -32,6 +31,9 @@ import {
 /* ------------------------------------------------------------------ */
 /* Admin account management                                            */
 /* ------------------------------------------------------------------ */
+
+/** Platform default password used when an admin's password is reset. */
+const ADMIN_DEFAULT_PASSWORD = "Admin@Atom";
 
 export const addadmin = async (values: z.infer<typeof AddAdminSchema>) => {
     const session = await requireSuperAdmin();
@@ -114,32 +116,42 @@ export const deleteadmin = async (values: z.infer<typeof DeleteAdminSecureSchema
 };
 
 /**
- * Reset an admin's password — issues a RANDOM one-time password (returned
- * once in the success message) instead of the old fixed "Admin@Atom"
- * default, and revokes every session the admin still holds.
+ * Reset an admin's password with two modes:
+ * - Custom password: a non-empty `values.password` (min 6 chars) is used as-is.
+ * - Default reset: no password → the platform default "Admin@Atom".
+ * Old sessions are revoked either way.
  */
 export const resetpasswordadminmanage = async (
-    values: z.infer<typeof DeleteAdminSchema>
+    values: z.infer<typeof AdminManagePasswordResetSchema>
 ) => {
     const session = await requireSuperAdmin();
     if (!session) return { error: "Only the super admin can manage admin accounts." };
 
-    const validatedFields = DeleteAdminSchema.safeParse(values);
+    const validatedFields = AdminManagePasswordResetSchema.safeParse(values);
     if (!validatedFields.success) return { error: "Invalid details" };
 
     const id = validatedFields.data.id;
     const admin = await db.admin.findUnique({ where: { id }, select: { id: true } });
     if (!admin) return { error: "Admin not found." };
 
-    const oneTimePassword = `Atom-${randomBytes(4).toString("base64url")}`;
-    const hashedPassword = hashSync(oneTimePassword, genSaltSync(10));
+    const custom = validatedFields.data.password?.trim();
+    if (custom && custom.length < 6) {
+        return { error: "Custom password must be at least 6 characters." };
+    }
+
+    const newPassword = custom || ADMIN_DEFAULT_PASSWORD;
+    const hashedPassword = hashSync(newPassword, genSaltSync(10));
     await db.admin.update({ where: { id }, data: { password: hashedPassword } });
 
     // Old admin sessions (JWT jv frozen at sign-in) must not survive a reset.
     await bumpTokenVersion("admin", id);
 
+    revalidatePath("/superadmin/admins");
+
     return {
-        success: `One-time password: ${oneTimePassword} — share it with the admin now; it is not shown again.`,
+        success: custom
+            ? "Password reset successfully with your custom password. Share it with the admin now."
+            : `Password reset to the platform default ${ADMIN_DEFAULT_PASSWORD}. Share it with the admin now.`,
     };
 };
 
@@ -156,6 +168,7 @@ export const updateAuthCode = async (values: z.infer<typeof AuthCodeSchema>) => 
 
     await setSuperAdminAuthCode(validatedFields.data.code);
     revalidatePath("/superadmin/settings");
+    revalidatePath("/admin/settings");
     return { success: "Auth code updated !" };
 };
 

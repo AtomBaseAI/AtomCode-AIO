@@ -25,7 +25,7 @@ export default async function StaffsData() {
         <div className="flex flex-wrap items-center justify-between gap-2 space-y-2">
           <div>
             <p className="text-xl font-semibold tracking-tight text-muted-foreground">
-              All Staffs
+              All Staffs : {staffs.length}
             </p>
           </div>
           <div className="flex justify-center items-center gap-x-4">

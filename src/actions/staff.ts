@@ -105,10 +105,13 @@ export const updatestaff = async (
 
 
 /**
- * Admin-side reset — issues a RANDOM one-time password instead of a shared
- * default. No current password needed (the admin is acting on someone
- * else's account), but the caller must be an authenticated admin. The OTP
- * is returned once in the success message and old sessions are revoked.
+ * Admin-side password reset with two modes:
+ * - Custom password: a non-empty `values.password` (min 6 chars) is used as-is.
+ * - Default reset: no password → the staff member's STAFFNUMBER becomes
+ *   their password (same convention as students' rollnumber default).
+ * No current password needed (the admin is acting on someone else's
+ * account), but the caller must be an authenticated admin. Old sessions
+ * are revoked either way.
  */
 export const resetpasswordstaff = async (
     values: z.infer<typeof StaffPasswordResetSchema>
@@ -119,15 +122,30 @@ export const resetpasswordstaff = async (
     const uid = values.id;
     const staff = await db.staff.findUnique({
         where: { id: uid },
-        select: { id: true },
+        select: { id: true, staffnumber: true },
     });
     if (!staff) return { error: "Staff not found." };
 
-    const oneTimePassword = generateOneTimePassword();
-    // const hashedPassword = await bcrypt.hash(password, 10)
+    const custom = values.password?.trim();
+    if (custom && custom.length < 6) {
+        return { error: "Custom password must be at least 6 characters." };
+    }
+
+    let newPassword = custom ?? "";
+    let hint = "";
+    if (!newPassword) {
+        // Default reset — the staffnumber is the password.
+        if (!staff.staffnumber || !staff.staffnumber.trim()) {
+            return {
+                error: "This staff member has no staff ID on file — enter a custom password instead.",
+            };
+        }
+        newPassword = staff.staffnumber.trim();
+        hint = ` (default: staff ID ${newPassword})`;
+    }
 
     const salt = genSaltSync(10);
-    const hashedPassword = hashSync(oneTimePassword, salt);
+    const hashedPassword = hashSync(newPassword, salt);
     await db.staff.update({
         where: {
             id: uid
@@ -139,8 +157,10 @@ export const resetpasswordstaff = async (
     // Old sessions (JWT jv frozen at sign-in) must not survive a reset.
     await bumpTokenVersion("staff", uid);
 
+    revalidatePath("/admin/staffs");
+
     return {
-        success: `One-time password: ${oneTimePassword} — share it with the staff member now; it is not shown again.`,
+        success: `Password reset successfully${hint}. Share it with the staff member now.`,
     }
 }
 

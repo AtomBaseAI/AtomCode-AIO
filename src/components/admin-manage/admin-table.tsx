@@ -18,16 +18,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { Label } from "@/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
   InputOTP,
   InputOTPGroup,
@@ -265,14 +257,25 @@ function AdminResetDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
 }) {
+  const [mode, setMode] = useState<"default" | "custom">("default")
+  const [customPassword, setCustomPassword] = useState("")
   const [isLoading, startReset] = useTransition()
 
   const handleReset = () => {
+    if (mode === "custom" && customPassword.trim().length < 6) {
+      toast.error("Custom password must be at least 6 characters.")
+      return
+    }
     startReset(() => {
-      resetpasswordadminmanage({ id: admin.id })
+      resetpasswordadminmanage({
+        id: admin.id,
+        password: mode === "custom" ? customPassword.trim() : undefined,
+      })
         .then((data) => {
           if (data.success) {
             onOpenChange(false)
+            setCustomPassword("")
+            setMode("default")
             toast.success(data.success)
           } else if (data.error) {
             toast.error(data.error)
@@ -283,31 +286,101 @@ function AdminResetDialog({
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Reset admin password?</AlertDialogTitle>
-          <AlertDialogDescription>
-            The password for <span className="font-medium">{admin.email}</span> will be
-            reset to the platform default <span className="font-mono">Admin@Atom</span>.
-            Share it securely and ask the admin to change it after signing in.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isLoading}>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={(e) => {
-              e.preventDefault()
-              handleReset()
-            }}
-            disabled={isLoading}
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) {
+          setCustomPassword("")
+          setMode("default")
+        }
+        onOpenChange(o)
+      }}
+    >
+      <DialogContent aria-describedby={undefined} className="sm:max-w-[440px]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <KeyRound className="h-5 w-5 text-amber-600" aria-hidden />
+            Reset admin password
+          </DialogTitle>
+          <DialogDescription>
+            Choose how to reset the password for{" "}
+            <span className="font-medium">{admin.email}</span>. Their active
+            sessions will be signed out.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <RadioGroup
+            value={mode}
+            onValueChange={(v) => setMode(v as "default" | "custom")}
+            className="grid gap-3"
           >
-            {isLoading && <LoaderIcon className="mr-2 h-4 w-4 animate-spin" />}
-            Reset password
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+            {/* Default = Admin@Atom */}
+            <div
+              className={`flex items-start gap-3 rounded-lg border p-3 transition-colors ${
+                mode === "default" ? "border-primary/60 bg-primary/5" : ""
+              }`}
+            >
+              <RadioGroupItem value="default" id={`admin-reset-default-${admin.id}`} className="mt-0.5" />
+              <div className="grid gap-1">
+                <Label htmlFor={`admin-reset-default-${admin.id}`} className="font-medium">
+                  Reset to default password
+                </Label>
+                <p className="text-muted-foreground text-xs">
+                  The password becomes the platform default{" "}
+                  <span className="font-mono font-medium text-foreground">Admin@Atom</span>
+                </p>
+              </div>
+            </div>
+
+            {/* Custom password */}
+            <div
+              className={`flex items-start gap-3 rounded-lg border p-3 transition-colors ${
+                mode === "custom" ? "border-primary/60 bg-primary/5" : ""
+              }`}
+            >
+              <RadioGroupItem value="custom" id={`admin-reset-custom-${admin.id}`} className="mt-0.5" />
+              <div className="grid flex-1 gap-2">
+                <Label htmlFor={`admin-reset-custom-${admin.id}`} className="font-medium">
+                  Enter custom password
+                </Label>
+                <Input
+                  type="text"
+                  value={customPassword}
+                  onChange={(e) => {
+                    setCustomPassword(e.target.value)
+                    if (e.target.value) setMode("custom")
+                  }}
+                  onFocus={() => setMode("custom")}
+                  placeholder="Minimum 6 characters"
+                  autoComplete="off"
+                  disabled={isLoading}
+                  aria-label="Custom password"
+                />
+              </div>
+            </div>
+          </RadioGroup>
+
+          <span className="grid w-full grid-cols-2 gap-2">
+            <DialogClose asChild>
+              <Button variant="outline" className="w-full" disabled={isLoading}>
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button
+              className="w-full"
+              onClick={handleReset}
+              disabled={
+                isLoading ||
+                (mode === "custom" && customPassword.trim().length < 6)
+              }
+            >
+              {isLoading && <LoaderIcon className="mr-2 h-4 w-4 animate-spin" />}
+              Reset password
+            </Button>
+          </span>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 

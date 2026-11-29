@@ -1,13 +1,22 @@
 "use client";
 
 // Platform toggles (maintenance mode + self-registration switches).
-// Each Switch is optimistic: it flips immediately, reverts on failure.
+//
+// Every toggle is guarded by a confirmation dialog: the Switch no longer
+// writes immediately — flipping it opens an AlertDialog describing what the
+// change does, and the write only happens after the admin confirms.
+// After a confirmed save the page calls router.refresh() so the server
+// component re-reads the fresh values — this is what fixes the old
+// "toggle glitches back" bug: the client router cache used to keep the
+// pre-toggle RSC payload, so navigating away and back re-initialized the
+// component with stale data (only a full logout/login cleared it).
 //
 // Student/staff self-registration is additionally gated by an admin-
 // generated access code: enabling requires an active code, disabling
 // deletes it (accounts created with it remain untouched).
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Copy,
@@ -21,6 +30,16 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   updatePlatformSetting,
   generateRegistrationCode,
 } from "@/actions/settings";
@@ -32,6 +51,8 @@ const ROWS: {
   role?: RegisterRole;
   title: string;
   description: string;
+  /** Explains the impact, shown in the confirmation dialog. */
+  impact: { on: string; off: string };
 }[] = [
   {
     key: "maintenanceMode",
@@ -39,6 +60,10 @@ const ROWS: {
     title: "Maintenance mode",
     description:
       "Show a maintenance notice on the login page instead of the sign-in form. Admins can still sign in.",
+    impact: {
+      on: "The login page will show a maintenance notice and block student/staff sign-ins. Admins can still sign in.",
+      off: "The normal sign-in form will be shown on the login page again.",
+    },
   },
   {
     key: "allowStudentRegister",
@@ -47,6 +72,10 @@ const ROWS: {
     title: "Student self-registration",
     description:
       "Allow new students to create their own accounts from the register page — requires an access code.",
+    impact: {
+      on: "Students will be able to self-register with an access code (one is generated automatically if none is active).",
+      off: "Student self-registration will be blocked and the student access code will be deleted. Already-registered accounts are untouched.",
+    },
   },
   {
     key: "allowStaffRegister",
@@ -55,6 +84,10 @@ const ROWS: {
     title: "Staff self-registration",
     description:
       "Allow new staff members to create their own accounts from the register page — requires an access code.",
+    impact: {
+      on: "Staff will be able to self-register with an access code (one is generated automatically if none is active).",
+      off: "Staff self-registration will be blocked and the staff access code will be deleted. Already-registered accounts are untouched.",
+    },
   },
 ];
 
@@ -70,8 +103,14 @@ export function PlatformSettings({
   const [pending, startTransition] = useTransition();
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [generatingRole, setGeneratingRole] = useState<RegisterRole | null>(null);
+  // Toggle confirmation — the switch only writes after the dialog is confirmed.
+  const [confirmRow, setConfirmRow] = useState<{
+    row: (typeof ROWS)[number];
+    next: boolean;
+  } | null>(null);
+  const router = useRouter();
 
-  const toggle = (row: (typeof ROWS)[number], next: boolean) => {
+  const applyToggle = (row: (typeof ROWS)[number], next: boolean) => {
     const prev = values[row.key];
     setValues((v) => ({ ...v, [row.key]: next }));
     setSavingKey(row.settingKey);
@@ -98,6 +137,9 @@ export function PlatformSettings({
             // Server deleted the access code when registration closed.
             setCodes((c) => ({ ...c, [row.role!]: null }));
           }
+          // Pull the fresh server values into the router cache so coming
+          // back to this page never shows the pre-toggle state.
+          router.refresh();
         }
       } catch {
         setValues((v) => ({ ...v, [row.key]: prev }));
@@ -106,6 +148,11 @@ export function PlatformSettings({
         setSavingKey(null);
       }
     });
+  };
+
+  const toggle = (row: (typeof ROWS)[number], next: boolean) => {
+    // Guard every change behind the confirmation dialog.
+    setConfirmRow({ row, next });
   };
 
   const generate = (role: RegisterRole) => {
@@ -122,6 +169,7 @@ export function PlatformSettings({
               ? "Student access code generated"
               : "Staff access code generated"
           );
+          router.refresh();
         }
       } catch {
         toast.error("Something went wrong!");
@@ -252,6 +300,49 @@ export function PlatformSettings({
           </div>
         );
       })}
+
+      {/* Confirmation dialog — flips only after Confirm */}
+      <AlertDialog
+        open={confirmRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRow(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirmRow?.next
+                ? `Enable ${confirmRow.row.title}?`
+                : `Disable ${confirmRow?.row.title}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmRow
+                ? confirmRow.next
+                  ? confirmRow.row.impact.on
+                  : confirmRow.row.impact.off
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                if (!confirmRow) return;
+                const { row, next } = confirmRow;
+                setConfirmRow(null);
+                applyToggle(row, next);
+              }}
+              disabled={pending}
+            >
+              {(pending || savingKey !== null) && (
+                <LoaderIcon className="mr-2 h-4 w-4 animate-spin" />
+              )}
+              Confirm
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

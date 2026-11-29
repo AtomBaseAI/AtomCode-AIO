@@ -3,6 +3,10 @@
 // Super-admin-only question-group hide/unhide toggle.
 // Hidden groups disappear from every role except the super admin —
 // admins never see them in the question-groups page or group pickers.
+//
+// Hiding is a platform-wide, user-visible decision, so it is guarded by a
+// confirmation dialog: the eye icon only opens the dialog and the write
+// happens after Confirm. Unhiding stays a one-click action.
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
@@ -10,6 +14,16 @@ import { Eye, EyeOff, LoaderIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { toggleQuestionGroupHidden } from "@/actions/visibility"
 
@@ -24,10 +38,11 @@ export function GroupHiddenToggle({
 }) {
   const [isHidden, setIsHidden] = useState(hidden)
   const [pending, startTransition] = useTransition()
+  // Confirmation dialog for hiding (unhide is direct).
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const router = useRouter()
 
-  const toggle = () => {
-    const next = !isHidden
+  const runToggle = (next: boolean) => {
     const prev = isHidden
     setIsHidden(next)
     startTransition(async () => {
@@ -45,6 +60,15 @@ export function GroupHiddenToggle({
         toast.error("Something went wrong!")
       }
     })
+  }
+
+  const toggle = () => {
+    // Hiding needs confirmation; unhiding is safe to do directly.
+    if (!isHidden) {
+      setConfirmOpen(true)
+      return
+    }
+    runToggle(false)
   }
 
   return (
@@ -79,6 +103,40 @@ export function GroupHiddenToggle({
             : "Hide this group from every role except super admin"}
         </TooltipContent>
       </Tooltip>
+
+      {/* Hide confirmation — writing only happens after Confirm */}
+      <AlertDialog
+        open={confirmOpen}
+        onOpenChange={(open) => {
+          if (!open) setConfirmOpen(false)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hide question group &ldquo;{title}&rdquo;?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This group will disappear from every role except the super admin —
+              admins lose it in the question-groups page, course/module pickers
+              and question listings. Nothing is deleted and it can be unhidden
+              anytime.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault()
+                setConfirmOpen(false)
+                runToggle(true)
+              }}
+              disabled={pending}
+            >
+              {pending && <LoaderIcon className="mr-2 h-4 w-4 animate-spin" />}
+              Hide group
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </TooltipProvider>
   )
 }

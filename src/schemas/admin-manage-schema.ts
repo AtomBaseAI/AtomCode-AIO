@@ -38,9 +38,13 @@ export const DeleteAdminSecureSchema = DeleteAdminSchema.extend({
     }),
 });
 
-/** Super-admin-side reset — puts an Admin back to the default password. */
+/**
+ * Super-admin-side reset — either a CUSTOM password (min 6 chars) or the
+ * platform default "Admin@Atom" when no password is provided.
+ */
 export const AdminManagePasswordResetSchema = z.object({
     id: z.string(),
+    password: z.string().optional(),
 });
 
 /** Row shape for the Admins management table (never exposes the hash). */
