@@ -44,7 +44,30 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-useless-escape": "off",
   },
 }, {
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "compilers/**", "elcetron/**", "mini-services/**", "db/**"]
+  // Ignore everything that is not part of the Next.js app source:
+  //  - Desktop_Clients/ ships bundled third-party JS (pyodide.asm.js is
+  //    tens of MB) — ESLint parsing those files exhausts the 2GB heap.
+  //  - scripts/ holds offline seeding/build data (hundreds of generated
+  //    files), never shipped in the app bundle.
+  //  - docs / ai-documentation are Markdown-only trees.
+  ignores: [
+    "node_modules/**",
+    ".next/**",
+    "out/**",
+    "build/**",
+    "dist/**",
+    "next-env.d.ts",
+    "examples/**",
+    "skills",
+    "compilers/**",
+    "Desktop_Clients/**",
+    "mini-services/**",
+    "scripts/**",
+    "ai-documentation/**",
+    "docs/**",
+    "db/**",
+    "public/**",
+  ]
 }];
 
 export default eslintConfig;
