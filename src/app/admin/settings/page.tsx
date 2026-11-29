@@ -242,7 +242,7 @@ const Settings = async () => {
           {isSuperAdmin && (
             <TabsContent value="superadmin" className="mt-4">
               <div className="grid gap-6 lg:grid-cols-2">
-                <AuthCodeForm currentCode={superAdminAuthCode ?? "1997"} />
+                <AuthCodeForm currentCode={superAdminAuthCode ?? "0000"} />
 
                 <Card>
                   <CardHeader>

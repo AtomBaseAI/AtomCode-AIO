@@ -1,6 +1,6 @@
 #!/bin/bash
 # Functional verification of the super-admin fixes:
-#  1. super admin 2FA login (email + password + authcode 1997)
+#  1. super admin 2FA login (email + password + authcode 0000)
 #  2. judge-ping endpoint reachable for superadmin (was 403)
 #  3. question testing endpoint permission for superadmin (was 403)
 #  4. uncapped topic import (>200 topics) into a seeded group
@@ -22,7 +22,7 @@ login() { # $1 email, $2 password, $3 code(optional)
 }
 
 echo "== 1. superadmin 2FA login =="
-S=$(login "superadmin@atomcode.dev" "Mr@1811321" "1997")
+S=$(login "superadmin@atomcode.dev" "Mr@1811321" "0000")
 echo "callback status: $S (302 = ok)"
 curl -s -b "$JAR" "$BASE/api/auth/session" | head -c 300; echo
 

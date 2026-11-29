@@ -32,7 +32,7 @@
 | 2 | Set `ATOM_TOKEN` on every AWS Lambda judge and redeploy (`compilers/deploy.sh`, or the `aws/` CloudFormation flow) | Deployed Function URLs are currently open endpoints — anyone on the internet can execute code on AWS. `deploy.sh` accepts `ATOM_TOKEN=… ./deploy.sh`. |
 | 3 | Production Caddyfile must DELETE the `XTransformPort` handler | The sandbox `Caddyfile` proxies any `?XTransformPort=N` query to `localhost:N` — an open internal-port relay. Ship a prod Caddyfile with only the `localhost:3000` reverse proxy. |
 | 4 | Set `ALLOWED_ORIGINS` to the exact production hostnames | With the NODE_ENV gate in place, prod must not accept the sandbox wildcard origins. |
-| 5 | Run `gitleaks` (or equivalent) over repo history and rotate everything found | `superadmin@atomcode.dev` seed credentials and auth code `1997` were public; `docs/TEST-CREDENTIALS.md` documents dev passwords. Rotate the superadmin password + auth code (superadmin settings page), and treat all seed passwords as dev-only. |
+| 5 | Run `gitleaks` (or equivalent) over repo history and rotate everything found | `superadmin@atomcode.dev` seed credentials and auth code `0000` were public; `docs/TEST-CREDENTIALS.md` documents dev passwords. Rotate the superadmin password + auth code (superadmin settings page), and treat all seed passwords as dev-only. |
 | 6 | Never run the lambda emulator in production | `mini-services/lambda-emulator` runs the real judge handler with ulimits disabled; it is a dev convenience only. |
 | 7 | At scale, move rate limiting to Redis and add CAPTCHA on register/login | In-memory counters do not survive restarts and do not aggregate across instances. |
 | 8 | Verify `robots.txt` disallow landed and production serves the new `next.config.ts` headers | These land with the config remediation; confirm on the deployed host. |
@@ -42,7 +42,7 @@
 | Risk | Detail |
 |---|---|
 | Desktop offline judging | The Electron client ships hidden test inputs AND expected outputs for `python, sql, ruby, javascript, typescript` so its bundled WASM runtimes (pyodide, sqlite-wasm, ruby wasm, JS/TS workers) can judge offline. A determined student can extract expected outputs from the client bundle. Compiled languages (C/C++/Java) are NOT shipped — server-judged only. Do not extend this set. |
-| 4-digit auth code | The superadmin second factor is a static 4-digit code (Setting KV, default `1997`) until rotated/lengthened. Rotation lives on the ops checklist. |
+| 4-digit auth code | The superadmin second factor is a static 4-digit code (Setting KV, default `0000`) until rotated/lengthened. Rotation lives on the ops checklist. |
 | In-memory rate limits | Login lockout, quotas, and the concurrency semaphore reset on restart and are per-instance; horizontal scaling weakens them until Redis-backed. |
 | Superadmin role in JWT | Role is frozen at sign-in; revocation via `tokenVersion` (in flight) is the mitigation for demotions/resets. |
 | `images.remotePatterns` wildcard | Branding logos may point at any https host (prevents `next/image` crashes) — broad but intentional. |

@@ -4,7 +4,7 @@
  *
  * Creates:
  *   1. The SuperAdmin account  (default superadmin@atomcode.dev / Mr@1811321)
- *   2. The static auth code    (Setting "superadmin.authcode", default "1997")
+ *   2. The static auth code    (Setting "superadmin.authcode", default "0000")
  *   3. Demo students (if missing) so the revenue dashboard has data
  *   4. Batch-wise ANNUAL billing rows — two premium batches (2024 + 2025
  *      collected, current year pending) and one free batch. INR, cash
@@ -14,7 +14,7 @@
  * defaults:
  *   SUPERADMIN_EMAIL        (default: superadmin@atomcode.dev)
  *   SUPERADMIN_PASSWORD     (default: Mr@1811321)
- *   AUTHCODE | SUPERADMIN_AUTHCODE  (default: 1997)
+ *   AUTHCODE | SUPERADMIN_AUTHCODE  (default: 0000)
  *
  * ⚠️ Those defaults are PUBLIC in this repository. In production the seed
  * REFUSES to run with any of them unset (exit 1); in dev it proceeds but
@@ -33,13 +33,13 @@ const SUPERADMIN_PASSWORD =
 const AUTHCODE =
   process.env.AUTHCODE?.trim() ||
   process.env.SUPERADMIN_AUTHCODE?.trim() ||
-  "1997";
+  "0000";
 
 /** Historical dev defaults — public in the repo, never acceptable in prod. */
 const PUBLIC_DEFAULTS = {
   email: "superadmin@atomcode.dev",
   password: "Mr@1811321",
-  code: "1997",
+  code: "0000",
 };
 
 function refusePublicDefaultsInProduction() {
@@ -51,7 +51,7 @@ function refusePublicDefaultsInProduction() {
     ) {
       console.warn(
         "⚠️  SEED SECURITY WARNING (dev only): the super-admin credentials in use are the PUBLIC " +
-          "repo defaults (superadmin@atomcode.dev / Mr@1811321 / code 1997). They exist purely for " +
+          "repo defaults (superadmin@atomcode.dev / Mr@1811321 / code 0000). They exist purely for " +
           "local development. Override them via SUPERADMIN_EMAIL, SUPERADMIN_PASSWORD and " +
           "AUTHCODE/SUPERADMIN_AUTHCODE — and rotate them before any real deployment."
       );

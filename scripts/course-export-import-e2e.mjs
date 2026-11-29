@@ -97,7 +97,7 @@ async function main() {
             csrfToken,
             email: "superadmin@atomcode.dev",
             password: "Mr@1811321",
-            code: "1997",
+            code: "0000",
             callbackUrl: `${BASE}/superadmin/courses`,
             json: "true",
         }).toString(),
