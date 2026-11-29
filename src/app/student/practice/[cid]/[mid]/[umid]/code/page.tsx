@@ -1,4 +1,5 @@
 import { getCourseModuleByModuleID, getModuleQuestionsByModuleId } from '@/data/student/modules';
+import { getAiSettings } from '@/lib/ai-settings';
 
 import CodeView from '@/components/student-role/practice/code/code-view';
 import ModuleLockedScreen from '@/components/student-role/module-locked';
@@ -50,6 +51,10 @@ const CodeMain = async ({ params }: { params: Promise<{ mid: string, cid: string
         sourcecode: null,
     }));
     const courseModule = await getCourseModuleByModuleID(mid)
+    // The super admin can turn the ATOM AI tutor off platform-wide — when
+    // disabled the tutor UI is not rendered at all (server actions refuse
+    // too, so deep-calling it is pointless).
+    const aiEnabled = (await getAiSettings()).enabled;
     return (
         <>
             <TopbarBreadcrumb
@@ -68,6 +73,7 @@ const CodeMain = async ({ params }: { params: Promise<{ mid: string, cid: string
                 umid={umid}
                 anyLanguage={courseModule?.anyLanguage ?? false}
                 defaultLanguage={courseModule?.courseLanguage}
+                aiEnabled={aiEnabled}
             />
         </>
     )

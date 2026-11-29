@@ -26,7 +26,6 @@ const EditModulex = async ({ params }: { params: Promise<{ cid: string; mid: str
     courseId: moduleog?.courseId ?? '',
     moduledate: moduleog?.moduledate ?? new Date(),
     modulestatus: moduleog?.modulestatus ?? '',
-    maxscore: moduleog?.maxscore ?? 0,
     concepturl: moduleog?.concepturl ?? ''
   }
   const moduleCompletionOrder = course?.completionOrder ?? 'openflow'

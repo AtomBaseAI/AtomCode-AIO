@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { PasswordInput } from "@/components/ui/password-input"
 import { LoaderIcon, ArrowLeft, ShieldCheck } from "lucide-react"
 import * as z from "zod"
 import {
@@ -82,7 +83,10 @@ export function LoginForm() {
                         setSuccess("Login successful! Redirecting...");
                         return;
                     }
-                    setError("Something went wrong");
+                    // Friendly warning only — raw/internal errors are never
+                    // surfaced on the login page (network hiccups, transient
+                    // server faults, etc. all land on the same copy).
+                    setError("Unable to sign in right now. Please check your internet connection and try again.");
                 });
         });
     }
@@ -107,7 +111,8 @@ export function LoginForm() {
                         setSuccess("Login successful! Redirecting...");
                         return;
                     }
-                    setError("Something went wrong");
+                    // Same friendly warning — no raw/internal error text.
+                    setError("Unable to sign in right now. Please check your internet connection and try again.");
                 });
         });
     }
@@ -208,11 +213,10 @@ export function LoginForm() {
                                     <FormItem>
                                         <FormLabel>Password</FormLabel>
                                         <FormControl>
-                                            <Input
+                                            <PasswordInput
                                                 {...field}
                                                 disabled={isLoading}
                                                 placeholder="******"
-                                                type="password"
                                             />
                                         </FormControl>
                                         <FormMessage />

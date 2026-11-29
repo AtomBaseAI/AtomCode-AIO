@@ -10,6 +10,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin, requireUser } from "@/lib/action-guards";
 import { judgeQuestionTests, QuestionJudgeError } from "@/lib/question-judge";
 import { recordUserActivitySafe } from "@/lib/activity";
+import { recalcAssessmentMaxScore, assessmentCodeQuestionsTotal } from "@/lib/maxscore";
 
 import * as z from 'zod';
 
@@ -33,20 +34,22 @@ export const startAssessment = async (data: z.infer<typeof startUserAssessmentDa
       maxtime: true,
       maxscore: true,
       tabswitches: true,
-      _count: { select: { mcqQuestions: true, codeQuestions: true } },
+      _count: { select: { mcqQuestions: true } },
     },
   });
   if (!assessment) return { error: "Invalid Submission" };
+
+  // Server-authoritative section totals — 1 point per MCQ and the Σ of each
+  // code question's own maxscore (matches the derived assessment maxscore).
+  const totalCodeScore = await assessmentCodeQuestionsTotal(assessment.id);
 
   const newrecord = await db.userAssessmentData.create({
     data: {
       userId,
       courseId: assessment.courseId,
       assessmentId: assessment.id,
-      // Same arithmetic the client mirrors: 1 point per MCQ, 10 per code
-      // question, capped by the assessment's own maxscore.
       totalmcqscore: assessment._count.mcqQuestions,
-      totalquestionscore: assessment._count.codeQuestions * 10,
+      totalquestionscore: totalCodeScore,
       assessmentmaxscore: assessment.maxscore,
       assessmentstarttime: data.assessmentstarttime,
       userassessmentstarttime: data.userassessmentstarttime,
@@ -339,9 +342,12 @@ export const addassessment = async (values: z.infer<typeof AddAssessmentSchema>)
   const session = await requireAdmin();
   if (!session) return { error: "Only admins can add assessments." };
 
+  // maxscore is DERIVED from the attached questions — a fresh assessment
+  // starts at 0 and is recalculated on every question attach/unassign.
   await db.assessments.create({
     data: {
       ...values,
+      maxscore: 0,
     },
   })
 
@@ -420,6 +426,9 @@ export const addassessmentquestions = async (assessmentId: string, questionIds: 
     },
   })
 
+  // Max score is derived from the question set — keep it in sync.
+  await recalcAssessmentMaxScore(assessmentId);
+
   revalidatePath("/admin/courses")
   return { success: "Questions added to assessment successfully!" }
 }
@@ -440,8 +449,11 @@ export const deleteassessmentquestion = async (questionId: string, assessmentId:
     },
   })
 
+  // Max score is derived from the question set — keep it in sync.
+  await recalcAssessmentMaxScore(assessmentId);
+
   revalidatePath("/admin/courses")
-  return { success: "Question removed from assessment successfully!" }
+  return { success: "Question unassigned from assessment successfully!" }
 }
 
 export const deleteassessmentsbulk = async (ids: string[]) => {
@@ -514,6 +526,9 @@ export const deleteassessmentquestionsbulk = async (
     },
   });
 
+  // Max score is derived from the question set — keep it in sync.
+  await recalcAssessmentMaxScore(assessmentId);
+
   revalidatePath("/admin/courses");
-  return { success: `${connectedIds.length} question(s) removed from the assessment.` };
+  return { success: `${connectedIds.length} question(s) unassigned from the assessment.` };
 }

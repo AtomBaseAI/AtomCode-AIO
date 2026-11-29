@@ -73,8 +73,8 @@ const AddModuleMCQs = async ({ params }: { params: Promise<{ cid: string; mid: s
                     <div className="flex flex-col items-center justify-center gap-3 rounded-md border border-dashed p-10 text-center">
                         <p className="text-sm font-medium">No bank MCQs available to add.</p>
                         <p className="text-sm text-muted-foreground">
-                            Every MCQ in the question bank is already attached to a module.
-                            Use Bulk Upload on the module MCQ page to import new ones.
+                            Every MCQ in the question bank is already attached to this module.
+                            Create new MCQs from the question groups first, then add them here.
                         </p>
                         <Link href={`/admin/courses/${cid}/modules/${mid}/mcq`}>
                             <Button variant="outline">Back to Module MCQs</Button>

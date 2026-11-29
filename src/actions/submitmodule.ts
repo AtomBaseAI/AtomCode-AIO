@@ -6,6 +6,7 @@ import { getStudentModuleLock } from "@/lib/module-access";
 import { recalcCourseCompletion } from "@/lib/course-progress";
 import { requireUser } from "@/lib/action-guards";
 import { recordUserActivitySafe } from "@/lib/activity";
+import { moduleCodeQuestionsTotal } from "@/lib/maxscore";
 
 import * as z from 'zod';
 
@@ -27,10 +28,14 @@ export const startModule = async (data: z.infer<typeof startUserModelDataSchema>
       id: true,
       courseId: true,
       maxscore: true,
-      _count: { select: { mcqQuestions: true, codeQuestions: true } },
+      _count: { select: { mcqQuestions: true } },
     },
   });
   if (!module_) return { error: "Invalid Submission" };
+
+  // Server-authoritative section totals — 1 point per MCQ and the Σ of each
+  // code question's own maxscore (matches the derived module maxscore).
+  const totalCodeScore = await moduleCodeQuestionsTotal(module_.id);
 
   // Server-side enforcement of the course completion order — the lock
   // badges in the UI are cosmetic; this is the real gate.
@@ -54,7 +59,7 @@ export const startModule = async (data: z.infer<typeof startUserModelDataSchema>
       modulemaxscore: module_.maxscore,
       modulestatus: data.modulestatus,
       totalmcqscore: module_._count.mcqQuestions,
-      totalquestionscore: module_._count.codeQuestions * 10
+      totalquestionscore: totalCodeScore
     }
   });
 

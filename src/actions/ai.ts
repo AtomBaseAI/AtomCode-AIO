@@ -3,20 +3,7 @@
 import OpenAI from "openai";
 import { requireUser } from "@/lib/action-guards";
 import { consumeQuota } from "@/lib/rate-limit";
-
-/**
- * Lazy OpenAI client: constructing this module eagerly (previous behavior)
- * threw at import time when OPENAI_API_KEY was unset, which crashed the
- * entire server-action bundle of any page importing the AI tutor — taking
- * unrelated actions (submitquestion, submitmodule, ...) down with it.
- * The client is now created on first use only.
- */
-let openai: OpenAI | null = null;
-
-function getOpenAI(): OpenAI {
-  openai ??= new OpenAI({ apiKey: process.env.OPENAI_API_KEY || "" });
-  return openai;
-}
+import { getAiSettings, resolveAiCredential } from "@/lib/ai-settings";
 
 /** Hard cap for user-controlled prompt text (question/code etc.). */
 const MAX_PROMPT_CHARS = 8000;
@@ -58,17 +45,28 @@ const AIAnalyze = async ({
     }
     const userId = session.user.id;
 
+    // Master switch: the super admin can turn the assistant off entirely.
+    const aiSettings = await getAiSettings();
+    if (!aiSettings.enabled) {
+        return "ATOM AI Assistant has been turned off by the administrator.";
+    }
+
     // Budget the tutor per user — it spends real API money.
     const quota = consumeQuota("ai", userId, { perMinute: 5, perDay: 30 });
     if (!quota.allowed) {
         return "You've reached the ATOM AI limit for now — please try again a bit later.";
     }
 
-    if (!process.env.OPENAI_API_KEY) {
-        return "ATOM AI tutor is not configured on this server (missing OPENAI_API_KEY).";
+    // Credential resolution: settings-UI override (DB) → env fallback.
+    const { apiKey, model } = await resolveAiCredential();
+    if (!apiKey) {
+        return "ATOM AI tutor is not configured on this server (missing OpenAI API key).";
     }
-    const completion = await getOpenAI().chat.completions.create({
-        model: (process.env.OPENAI_MODEL || "gpt-4o-mini"),
+    // Client is constructed per request so key/model rotations in the
+    // settings UI apply to the very next call (the old lazy singleton
+    // would have pinned the first-seen credential forever).
+    const completion = await new OpenAI({ apiKey }).chat.completions.create({
+        model,
         // Bound the answer size so one request can never balloon the bill.
         max_tokens: 700,
         messages: [

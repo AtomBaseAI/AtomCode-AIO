@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { json, fail, preflight, authGuard } from "@/lib/desktop-auth";
 import { db } from "@/lib/db";
 import { consumeQuota } from "@/lib/rate-limit";
+import { getAiSettings, resolveAiCredential } from "@/lib/ai-settings";
 
 /** Per-student AI tutor budget (token sub = user id). */
 const AI_QUOTA = { perMinute: 3, perDay: 15 };
@@ -15,12 +16,19 @@ const MAX_COMPLETION_TOKENS = 700;
  * Body: { questionId, moduleId?, assessmentId?, code? }
  * The server loads the question itself (students cannot inject the prompt
  * with arbitrary test data) and asks the configured model for guidance.
- * Requires OPENAI_API_KEY on the server; otherwise 503.
+ * Requires the ATOM AI Assistant to be enabled (settings System tab) and a
+ * resolvable OpenAI credential (DB override → env); otherwise 503.
  */
 export async function POST(req: Request) {
   const { ctx, response } = await authGuard(req);
   if (!ctx) return response;
   const uid = ctx.user.id;
+
+  // Master switch: the super admin can turn the assistant off entirely.
+  const aiSettings = await getAiSettings();
+  if (!aiSettings.enabled) {
+    return fail(503, "ATOM AI Assistant has been turned off by the administrator.");
+  }
 
   // Per-student AI budget — the tutor is expensive; throttle hard.
   const quota = consumeQuota("ai", uid, AI_QUOTA);
@@ -34,10 +42,12 @@ export async function POST(req: Request) {
     );
   }
 
-  if (!process.env.OPENAI_API_KEY) {
+  // Credential resolution: settings-UI override (DB) → env fallback.
+  const { apiKey, model } = await resolveAiCredential();
+  if (!apiKey) {
     return fail(
       503,
-      "ATOM AI tutor is not configured on this server (missing OPENAI_API_KEY)."
+      "ATOM AI tutor is not configured on this server (missing OpenAI API key)."
     );
   }
 
@@ -77,7 +87,7 @@ export async function POST(req: Request) {
     }
     if (!question) return fail(404, "Code question not found");
 
-    const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+    const openai = new OpenAI({ apiKey });
     const userPrompt = `
                     Question: ${question.title}
                     Description: ${question.description}
@@ -96,7 +106,7 @@ export async function POST(req: Request) {
         ? `${userPrompt.slice(0, MAX_PROMPT_CHARS)}\n…[input truncated]`
         : userPrompt;
     const completion = await openai.chat.completions.create({
-      model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+      model,
       max_tokens: MAX_COMPLETION_TOKENS,
       messages: [
         {

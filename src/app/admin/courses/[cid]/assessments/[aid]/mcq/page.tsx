@@ -2,16 +2,16 @@ import { getModuleById } from '@/data/modules'
 import React from 'react'
 import BackBtn from '@/components/backbtn'
 import { getAssessmentMCQsByAssessmentId } from '@/data/mcq'
-import { MCQDataTable } from '@/components/mcq/mcq-table/mc-data-table'
-import { columns } from '@/components/mcq/mcq-table/mc-columns'
-import AddMCQForm from '@/components/mcq/mcq-add-form'
+import { AssessmentMCQDataTable } from '@/components/assessment-questions/assessment-mcq-table/amc-data-table'
+import { columns } from '@/components/assessment-questions/assessment-mcq-table/amc-columns'
 import MExport from '@/export/module-export/module-export-button'
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'
-import { UploadCloud } from 'lucide-react'
+import { Puzzle } from 'lucide-react'
 import { getAssessmentById } from '@/data/assessments'
 import { getCourseById } from '@/data/courses'
 import { TopbarBreadcrumb } from '@/components/topbar-title'
+import { MCQTableSchema } from '@/schemas/mcq-schema'
 
 async function fetchAssessment(aid: string) {
   const assessmentz = await getAssessmentById(aid)
@@ -24,19 +24,27 @@ async function fetchAssessmentMCQs(aid: string) {
 
 const AssessmentMCQ = async ({ params }: { params: Promise<{ cid: string; aid: string}> }) => {
   const { cid, aid } = await params
-  // const moduleId = parseInt(mid, 10);
   const assessmentz = await fetchAssessment(aid)
   const course = await getCourseById(cid)
   const assessmentx = await fetchAssessmentMCQs(aid)
 
-  const mcqData = assessmentx?.map(mcq => ({
-    ...mcq,
-    referenceimg: mcq.referenceimg || undefined,
-    codesnippet: mcq.codesnippet || undefined,
-    topic: mcq.topic || undefined,
-    subtopic: mcq.subtopic || undefined
-  })) || [];
-  console.log(mcqData)
+  // Parse through the table schema so rows match the column definitions
+  // (questionGroup / snippetLang / tags flow through for the group filter
+  // and the rich group-style preview).
+  const mcqData = assessmentx
+    ?.map((mcq) =>
+      MCQTableSchema.safeParse({
+        ...mcq,
+        referenceimg: mcq.referenceimg || undefined,
+        codesnippet: mcq.codesnippet || undefined,
+        topic: mcq.topic || undefined,
+        subtopic: mcq.subtopic || undefined,
+        questionGroup: mcq.questionGroup ?? undefined,
+      })
+    )
+    .filter((result) => result.success)
+    .map((result) => result.data) || []
+
   return (
     <>
       <TopbarBreadcrumb
@@ -51,23 +59,18 @@ const AssessmentMCQ = async ({ params }: { params: Promise<{ cid: string; aid: s
         <div className="flex flex-wrap items-center justify-between gap-2 space-y-2">
           <div>
             <p className="text-muted-foreground">
-              Assessment MCQs : {assessmentx?.length}
+              Assessment MCQs : {mcqData.length}
             </p>
           </div>
           <div className="flex justify-center items-center gap-x-4">
-            {/* <Button className="bg-green-500 hover:bg-green-700 text-white"> <Puzzle className="mr-2" /> Add MCQ</Button> */}
-            <Link href={`/admin/courses/${cid}/assessments/${aid}/mcq/import`}>
-              <Button>
-                <UploadCloud className="mr-2" />
-                Bulk Upload
-              </Button>
+            <Link href={`/admin/courses/${cid}/assessments/${aid}/mcq/add`}>
+              <Button className="bg-green-500 hover:bg-green-700 text-white"> <Puzzle className="mr-2" /> Add MCQ</Button>
             </Link>
-            <AddMCQForm mid={""} aid={aid} mcqtype={'assessment'} />
             <MExport data={mcqData} fileName={`${assessmentz?.title}-MCQ.csv`} />
             <BackBtn />
           </div>
         </div>
-        <MCQDataTable data={mcqData} columns={columns} />
+        <AssessmentMCQDataTable data={mcqData} columns={columns} aid={aid} />
       </div>
     </>
   )

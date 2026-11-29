@@ -70,7 +70,11 @@ export const getAssessmentCodeQuestionsById = async (assessmentId: string) => {
     try {
         const assessment = await db.assessments.findUnique({
             where: { id: assessmentId },
-            include: { codeQuestions: true }
+            include: {
+                codeQuestions: {
+                    include: { questionGroup: { select: { title: true } } },
+                },
+            }
         });
 
         return assessment?.codeQuestions ?? null;

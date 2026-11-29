@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { db } from "@/lib/db";
 import { requireAdminApi } from "@/lib/api-admin-guard";
+import { visibilityFilter } from "@/lib/visibility";
 import { AddQuestionGroupSchema } from "@/schemas/question-group-schema";
 import { ensureGeneralTopic } from "@/lib/topics";
 
@@ -26,6 +27,8 @@ export async function GET() {
     if (!guard.ok) return guard.response;
 
     const groups = await db.questionGroup.findMany({
+        // Super-admin-only visibility: hidden groups are invisible to admins.
+        where: { ...(await visibilityFilter()) },
         orderBy: { createdAt: "desc" },
         include: { _count: { select: { questions: true } } },
     });

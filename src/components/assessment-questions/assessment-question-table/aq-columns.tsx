@@ -5,11 +5,13 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { DataTableColumnHeader } from "@/components/data-tables/data-table-column-header"
 import { textFilterFn } from "@/components/data-tables/topic-subtopic-filters"
 import { AssessmentQuestionTableQuestionType } from "@/schemas/assessment-schema"
-import AQPreview from "./preview/aq-preview"
-import QuestionDeleteHelper from "./aq-deletehelper"
+import { makeQuestionGroupColumn } from "@/components/data-tables/question-group-column"
+import GroupQuestionPreview from "@/components/question-group/group-question-preview"
+import QuestionUnassignHelper from "./aq-unassignhelper"
 
 
 export const columns: ColumnDef<AssessmentQuestionTableQuestionType>[] = [
+  makeQuestionGroupColumn<AssessmentQuestionTableQuestionType>(),
 
   {
     accessorKey: "title",
@@ -105,8 +107,8 @@ export const columns: ColumnDef<AssessmentQuestionTableQuestionType>[] = [
       return (
         <div className="flex items-center">
           <span className="flex gap-2">
-            <AQPreview question={question} />
-            <QuestionDeleteHelper qid={qid} />
+            <GroupQuestionPreview qid={qid} />
+            <QuestionUnassignHelper qid={qid} />
           </span>
         </div>
       )

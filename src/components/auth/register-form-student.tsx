@@ -4,6 +4,7 @@ import { useState, useTransition } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { PasswordInput } from "@/components/ui/password-input"
 import { LoaderIcon } from "lucide-react"
 import * as z from "zod"
 import {
@@ -137,11 +138,10 @@ export function RegisterFormStudent() {
                                     <FormItem>
                                         <FormLabel>Password</FormLabel>
                                         <FormControl>
-                                            <Input
+                                            <PasswordInput
                                                 {...field}
                                                 disabled={isLoading}
                                                 placeholder="******"
-                                                type="password"
                                             />
                                         </FormControl>
                                         <FormMessage />

@@ -20,7 +20,6 @@ const MEdit = ({ module }: { module: ModuleTableType }) => {
         title: module.title,
         moduledate: module.moduledate,
         modulestatus: module.modulestatus,
-        maxscore: module.maxscore,
         concepturl: module.concepturl ?? "",
     }
 

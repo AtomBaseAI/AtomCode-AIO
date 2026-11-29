@@ -54,7 +54,11 @@ export const getModuleQuestionsByModuleId = async (id: string) => {
     try {
         const moduleWithQuestions = await db.module.findUnique({
             where: { id },
-            include: { codeQuestions: true }
+            include: {
+                codeQuestions: {
+                    include: { questionGroup: { select: { title: true } } },
+                },
+            }
         });
 
         if (moduleWithQuestions) {

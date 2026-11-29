@@ -1,8 +1,12 @@
 import { db } from "@/lib/db";
+import { visibilityFilter } from "@/lib/visibility";
 
-export const getAllQuestionGroups = () => {
+export const getAllQuestionGroups = async () => {
     try {
-        const groups = db.questionGroup.findMany({
+        const groups = await db.questionGroup.findMany({
+            // Super-admin-only visibility: hidden groups are filtered out for
+            // every role except the super admin (see src/lib/visibility.ts).
+            where: { ...(await visibilityFilter()) },
             orderBy: { createdAt: "desc" },
             include: {
                 _count: {
@@ -19,8 +23,10 @@ export const getAllQuestionGroups = () => {
 
 export const getQuestionGroupById = async (id: string) => {
     try {
-        const group = await db.questionGroup.findUnique({
-            where: { id },
+        // Deep-link guard: hidden groups resolve as not-found for every role
+        // except the super admin.
+        const group = await db.questionGroup.findFirst({
+            where: { id, ...(await visibilityFilter()) },
             include: {
                 questions: {
                     orderBy: { title: "asc" }

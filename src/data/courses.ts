@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { visibilityFilter } from "@/lib/visibility";
 
 interface CourseWithCounts {
     modulescount: number;
@@ -6,11 +7,16 @@ interface CourseWithCounts {
     studentscount: number;
     staffscount: number;
     feedbackscount: number;
+    /** Super-admin-only visibility flag (always false for non-superadmins). */
+    hidden: boolean;
 }
 
 export const getAllCourses = async (): Promise<CourseWithCounts[]> => {
     try {
         const courses = await db.course.findMany({
+            // Super-admin-only visibility: hidden courses are filtered out
+            // for every role except the super admin (see src/lib/visibility.ts).
+            where: { ...(await visibilityFilter()) },
             select: {
                 id: true,
                 title: true,
@@ -20,6 +26,7 @@ export const getAllCourses = async (): Promise<CourseWithCounts[]> => {
                 courseType: true,
                 anyLanguage: true,
                 completionOrder: true,
+                hidden: true,
                 _count: {
                     select: {
                         modules: true,
@@ -52,7 +59,11 @@ export const getAllCourses = async (): Promise<CourseWithCounts[]> => {
 
 export const getCourseById = async (id: string) => {
     try {
-        const course = await db.course.findUnique({ where: { id } })
+        // Deep-link guard: hidden courses resolve as not-found for every role
+        // except the super admin.
+        const course = await db.course.findFirst({
+            where: { id, ...(await visibilityFilter()) },
+        })
         return course
     }
     catch {

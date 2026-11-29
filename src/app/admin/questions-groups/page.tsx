@@ -17,6 +17,7 @@ export default async function QuestionGroupsPage() {
         id: g.id,
         title: g.title,
         createdAt: g.createdAt.toISOString(),
+        hidden: g.hidden,
         questionCount: g._count.questions,
         mcqCount: g._count.mcqQuestions,
         topicCount: g._count.topics,
@@ -36,7 +37,7 @@ export default async function QuestionGroupsPage() {
                     <GroupFormDialog mode="create" />
                 </div>
             </div>
-            <GroupsDataTable data={rows} canExport={isSuperAdmin} />
+            <GroupsDataTable data={rows} canExport={isSuperAdmin} canToggleHidden={isSuperAdmin} />
         </div>
     )
 }

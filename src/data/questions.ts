@@ -2,7 +2,10 @@ import { db } from "@/lib/db";
 
 export const getAllQuestionsByLang = (lang: string) => {
     try {
-        const langquestions = db.codeQuestion.findMany({ where: { lang } })
+        const langquestions = db.codeQuestion.findMany({
+            where: { lang },
+            include: { questionGroup: { select: { title: true } } },
+        })
         return langquestions
     }
     catch {
@@ -13,7 +16,9 @@ export const getAllQuestionsByLang = (lang: string) => {
 // where questions from every language may be attached to modules/assessments.
 export const getAllQuestions = () => {
     try {
-        const questions = db.codeQuestion.findMany()
+        const questions = db.codeQuestion.findMany({
+            include: { questionGroup: { select: { title: true } } },
+        })
         return questions
     }
     catch {

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { visibilityFilter } from "@/lib/visibility";
 
 const formatDate = (isoDate: string): string => {
     const date = new Date(isoDate);
@@ -11,7 +12,12 @@ const formatDate = (isoDate: string): string => {
 export const getAllUserCourses = async (userId: string) => {
     try {
         const courses = await db.userCourse.findMany({
-            where: { userId },
+            where: {
+                userId,
+                // Hidden courses never reach students (super-admin-only
+                // visibility) — even if an enrollment predates the hide.
+                course: { ...(await visibilityFilter()) },
+            },
             include: {
                 course: {
                     select: {
@@ -46,8 +52,9 @@ export const getAllUserCourses = async (userId: string) => {
 };
 export const getCourseById = async (id: string) => {
     try {
-        const course = await db.course.findUnique({
-            where: { id },
+        // Deep-link guard: hidden courses resolve as not-found for students.
+        const course = await db.course.findFirst({
+            where: { id, ...(await visibilityFilter()) },
             select: {
                 id: true,
                 title: true,
@@ -74,7 +81,7 @@ export const getCourseById = async (id: string) => {
 
 export const getCoursesCount = () => {
     try {
-        const ccount = db.course.count()
+        const ccount = db.course.count({ where: { hidden: false } })
         return ccount
     }
     catch {

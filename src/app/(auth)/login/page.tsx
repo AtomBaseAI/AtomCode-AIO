@@ -1,4 +1,4 @@
-import { isMaintenanceMode } from "@/lib/platform-settings";
+import { isMaintenanceMode, getPlatformSettings } from "@/lib/platform-settings";
 import { getBrandingSettings } from "@/lib/branding-settings";
 import Image from "next/image";
 import Link from "next/link";
@@ -20,6 +20,13 @@ export default async function Login() {
   // Maintenance switch: admin DB setting wins, env fallback keeps the
   // original NEXT_PUBLIC_APP_STATUS behavior when the DB is unreachable.
   const maintenance = await isMaintenanceMode();
+
+  // Self-registration switches — the register icon must disappear when
+  // BOTH student and staff self-registration are closed (otherwise the
+  // icon dead-ends on a register page that rejects every code).
+  const settings = await getPlatformSettings();
+  const registerOpen =
+    settings.allowStudentRegister || settings.allowStaffRegister;
 
   // Client details (white-label branding) — DB overrides, env defaults.
   const {
@@ -135,8 +142,9 @@ export default async function Login() {
 
       {/* Bottom bar — "Powered by" bottom-left, register button bottom-right
           (exactly opposite the theme toggle in the top-right header).
-          The register entry point is hidden while maintenance mode is on —
-          self-registration is blocked server-side too. */}
+          The register entry point is hidden while maintenance mode is on OR
+          when both self-registration switches are closed — self-registration
+          is blocked server-side too, so the icon would only dead-end. */}
       <div className="relative z-30 flex items-center justify-between">
         {poweredbyStatus ? (
           <footer className="text-lg">
@@ -154,7 +162,7 @@ export default async function Login() {
           <span aria-hidden />
         )}
 
-        {!maintenance && (
+        {!maintenance && registerOpen && (
           <Link
             href="/register"
             aria-label="Create an account"

@@ -24,7 +24,6 @@ export const AddModuleSchema = z.object({
     modulestatus: z.string().min(1, {
         message: "Module Status is required"
     }),
-    maxscore: z.coerce.number(),
     language: z.string(),
     concepturl: optionalHttpUrl
 });
@@ -81,16 +80,20 @@ export const ModuleQuestionTableQuestionSchema = z.object({
     sourcecode: z.string().nullable().optional(),
     whitelist: z.string().nullable().optional(),
     blacklist: z.string().nullable().optional(),
+    questionGroupId: z.string().optional().nullable(),
+    questionGroup: z.object({ title: z.string() }).nullable().optional(),
 })
 
 
+// NOTE: maxscore is DERIVED from the attached questions (MCQ count + Σ code
+// maxscore) and is recalculated on every question attach/detach — it is no
+// longer an admin input.
 export const ModuleUpdateSchema = z.object({
     id: z.string(),
     courseId: z.string(),
     title: z.string(),
     moduledate: z.date(),
     modulestatus: z.string(),
-    maxscore: z.coerce.number(),
     concepturl: optionalHttpUrl
 })
 

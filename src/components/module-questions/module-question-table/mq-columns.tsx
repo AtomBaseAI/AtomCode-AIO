@@ -5,11 +5,13 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { DataTableColumnHeader } from "@/components/data-tables/data-table-column-header"
 import { textFilterFn } from "@/components/data-tables/topic-subtopic-filters"
 import { ModuleQuestionTableQuestionType } from "@/schemas/module-schema"
+import { makeQuestionGroupColumn } from "@/components/data-tables/question-group-column"
 import QuestionRemoveHelper from "@/components/module-questions/module-question-table/mq-deletehelper"
-import MQPreview from "./preview/mq-preview"
+import GroupQuestionPreview from "@/components/question-group/group-question-preview"
 
 
 export const columns: ColumnDef<ModuleQuestionTableQuestionType>[] = [
+  makeQuestionGroupColumn<ModuleQuestionTableQuestionType>(),
 
   {
     accessorKey: "title",
@@ -105,7 +107,7 @@ export const columns: ColumnDef<ModuleQuestionTableQuestionType>[] = [
       return (
         <div className="flex items-center">
           <span className="flex gap-2">
-            <MQPreview question={question}/>
+            <GroupQuestionPreview qid={qid} />
             <QuestionRemoveHelper qid={qid} />
           </span>
         </div>

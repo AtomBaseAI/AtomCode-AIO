@@ -5,6 +5,7 @@
 // with src/data/dashboard.ts.
 
 import { db } from "@/lib/db";
+import { visibilityFilter } from "@/lib/visibility";
 
 export interface StaffDashboardStats {
     students: number;
@@ -103,7 +104,9 @@ export const getStaffDashboardData = async (
     staffId: string
 ): Promise<StaffDashboardData> => {
     // Relation filter shared by every query — "courses this staff teaches".
+    // Hidden courses are excluded for staff (super-admin-only visibility).
     const courseScope = {
+        ...(await visibilityFilter()),
         staffCourses: {
             some: { staffId },
         },

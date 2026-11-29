@@ -14,6 +14,8 @@ interface AdminCourseTableProps {
    * a factory exported from a "use client" module directly.
    */
   canExport: boolean
+  /** Super-admin-only: renders the per-row hide/unhide toggle. */
+  canToggleHidden?: boolean
 }
 
 /**
@@ -21,8 +23,11 @@ interface AdminCourseTableProps {
  * Builds the course columns from the canExport flag (super admin only)
  * before handing them to the shared table component.
  */
-export function AdminCourseTable({ data, canExport }: AdminCourseTableProps) {
-  const columns = React.useMemo(() => getCourseColumns(canExport), [canExport])
+export function AdminCourseTable({ data, canExport, canToggleHidden = false }: AdminCourseTableProps) {
+  const columns = React.useMemo(
+    () => getCourseColumns(canExport, canToggleHidden),
+    [canExport, canToggleHidden]
+  )
   return <CourseDataTable data={data} columns={columns} />
 }
 

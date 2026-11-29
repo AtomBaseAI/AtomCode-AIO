@@ -1,5 +1,5 @@
 import { CourseTableSchema } from "@/schemas/course-schema"
-import { DownloadCloud, PieChart, Trophy } from "lucide-react"
+import { DownloadCloud, PieChart, Trophy, ClipboardList } from "lucide-react"
 import Link from "next/link"
 import React from "react"
 import { z } from "zod"
@@ -82,12 +82,22 @@ const Results = async () => {
                   </Tooltip>
                   <Tooltip >
                     <TooltipTrigger asChild>
-                      <Link href={`/staff/results/${course.id}/completion`} className='flex flex-col items-center justify-center w-full h-full  dark:bg-green-600/10 bg-green-300/10 hover:dark:bg-green-600/20 hover:bg-green-300/20 text-sm font-bold'>
+                      <Link href={`/staff/results/${course.id}/completion`} className='flex flex-col items-center justify-center w-full h-full  border-r-2 dark:bg-green-600/10 bg-green-300/10 hover:dark:bg-green-600/20 hover:bg-green-300/20 text-sm font-bold'>
                         <DownloadCloud className="h-5 w-5  text-green-600" />
                       </Link>
                     </TooltipTrigger>
                     <TooltipContent side='bottom' className='bg-green-500'>
                       <p className='z-50'>Result Matrix</p>
+                    </TooltipContent>
+                  </Tooltip>
+                  <Tooltip >
+                    <TooltipTrigger asChild>
+                      <Link href={`/staff/results/${course.id}/assessments`} className='flex flex-col items-center justify-center w-full h-full dark:bg-cyan-600/10 bg-cyan-300/10 hover:dark:bg-cyan-600/20 hover:bg-cyan-300/20 text-sm font-bold'>
+                        <ClipboardList className="h-5 w-5 text-cyan-600" />
+                      </Link>
+                    </TooltipTrigger>
+                    <TooltipContent side='bottom' className='bg-cyan-500'>
+                      <p className='z-50'>Assessments</p>
                     </TooltipContent>
                   </Tooltip>
 

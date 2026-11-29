@@ -15,11 +15,23 @@ export async function generateMetadata(): Promise<Metadata> {
     return {
       title: clientName,
       description: "Atom Code — Campus coding platform (Admin / Staff / Student)",
+      icons: {
+        icon: [
+          { url: "/favicon.png", type: "image/png", sizes: "256x256" },
+        ],
+        apple: [{ url: "/apple-icon.png", type: "image/png", sizes: "180x180" }],
+      },
     };
   } catch {
     return {
       title: "Atom Code Campus",
       description: "Atom Code — Campus coding platform (Admin / Staff / Student)",
+      icons: {
+        icon: [
+          { url: "/favicon.png", type: "image/png", sizes: "256x256" },
+        ],
+        apple: [{ url: "/apple-icon.png", type: "image/png", sizes: "180x180" }],
+      },
     };
   }
 }

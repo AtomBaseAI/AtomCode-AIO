@@ -50,7 +50,6 @@ type moduleData = {
     title: string;
     moduledate: Date;
     modulestatus: string;
-    maxscore: number;
     concepturl: string;
 }
 interface EditModuleProps {
@@ -77,7 +76,6 @@ const EditModule = ({ modulez, trigger, onSuccess, completionOrder }: EditModule
             title: modulez.title,
             moduledate: modulez.moduledate,
             modulestatus: modulez.modulestatus,
-            maxscore: modulez.maxscore,
             concepturl: modulez.concepturl
         }
     })
@@ -93,7 +91,6 @@ const EditModule = ({ modulez, trigger, onSuccess, completionOrder }: EditModule
             title: modulez.title,
             moduledate: modulez.moduledate,
             modulestatus: modulez.modulestatus,
-            maxscore: modulez.maxscore,
             concepturl: modulez.concepturl,
         })
     }, [modulez, form])
@@ -231,27 +228,8 @@ const EditModule = ({ modulez, trigger, onSuccess, completionOrder }: EditModule
                                             )}
                                         />
                                     </div>
-                                    <div className="grid gap-1">
-                                        <FormField
-                                            control={form.control}
-                                            name="maxscore"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Module&apos;s Max Score</FormLabel>
-                                                    <FormControl>
-                                                        <Input
-                                                            {...field}
-                                                            value={field.value as string | number}
-                                                            disabled={isLoading}
-                                                            placeholder="50"
-                                                            type="number"
-                                                        />
-                                                    </FormControl>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                    </div>
+                                    {/* Max Score is derived from the attached questions
+                                        (MCQ count + Σ code maxscore) — no manual input. */}
                                     <div className="grid gap-1">
                                         <FormField
                                             control={form.control}

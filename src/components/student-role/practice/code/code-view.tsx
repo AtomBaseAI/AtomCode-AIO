@@ -72,7 +72,7 @@ interface CodeQuestion {
     submissionstatus: boolean
 }
 
-const CodeView = ({ questions, mid, uid, cid, umid, anyLanguage = false, defaultLanguage }: { questions: CodeQuestion[], mid: string, uid: string, cid: string, umid: string, anyLanguage?: boolean, defaultLanguage?: string }) => {
+const CodeView = ({ questions, mid, uid, cid, umid, anyLanguage = false, defaultLanguage, aiEnabled = true }: { questions: CodeQuestion[], mid: string, uid: string, cid: string, umid: string, anyLanguage?: boolean, defaultLanguage?: string, aiEnabled?: boolean }) => {
     const { theme } = useTheme();
     const [questionData, setQuestionData] = useState<CodeQuestion[]>(questions);
     const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -541,7 +541,7 @@ const CodeView = ({ questions, mid, uid, cid, umid, anyLanguage = false, default
                                         <p className='font-bold text-2xl mb-5'>
                                             Code Submitted !
                                         </p>
-                                        {userCode.length >= 20 && (
+                                        {aiEnabled && userCode.length >= 20 && (
                                             <AtomAI
                                                 question={currentQuestion.title}
                                                 description={currentQuestion.description}

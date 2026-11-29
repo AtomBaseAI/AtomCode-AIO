@@ -38,14 +38,19 @@ import { BulkActionButton } from "@/components/data-tables/bulk-action-button"
 import { GroupFormDialog } from "@/components/question-group/group-form-dialog"
 import { GroupExportDialog } from "@/components/question-group/group-export-dialog"
 import { GroupDeleteDialog } from "@/components/question-group/group-delete-dialog"
+import GroupHiddenToggle from "@/components/question-group/group-hidden-toggle"
 import type { QuestionGroupRow } from "@/schemas/question-group-schema"
 
 /**
  * Row actions column factory. `canExport` is false for regular admins —
  * question-group import / export is super-admin-only, so the per-row
- * export button only renders for the super admin role.
+ * export button only renders for the super admin role. Same for the
+ * hide/unhide toggle: hidden groups are visible only to the super admin.
  */
-export const getGroupColumns = (canExport: boolean): ColumnDef<QuestionGroupRow>[] => [
+export const getGroupColumns = (
+    canExport: boolean,
+    canToggleHidden: boolean
+): ColumnDef<QuestionGroupRow>[] => [
     {
         accessorKey: "title",
         header: ({ column }) => (
@@ -53,8 +58,15 @@ export const getGroupColumns = (canExport: boolean): ColumnDef<QuestionGroupRow>
         ),
         cell: ({ row }) => {
             return (
-                <span className="max-w-[280px] truncate font-bold text-foreground">
-                    {row.getValue("title")}
+                <span className="flex max-w-[280px] items-center gap-2">
+                    <span className="truncate font-bold text-foreground">
+                        {row.getValue("title")}
+                    </span>
+                    {canToggleHidden && row.original.hidden && (
+                        <span className="inline-flex flex-shrink-0 items-center rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                            Hidden
+                        </span>
+                    )}
                 </span>
             )
         },
@@ -202,6 +214,13 @@ export const getGroupColumns = (canExport: boolean): ColumnDef<QuestionGroupRow>
                                 }}
                             />
                         )}
+                        {canToggleHidden && (
+                            <GroupHiddenToggle
+                                gid={group.id}
+                                title={group.title}
+                                hidden={group.hidden}
+                            />
+                        )}
                         <GroupFormDialog
                             mode="edit"
                             group={{
@@ -226,6 +245,8 @@ interface GroupsDataTableProps {
     data: QuestionGroupRow[]
     /** Super-admin-only: shows the per-row export dialog when true. */
     canExport?: boolean
+    /** Super-admin-only: shows the per-row hide/unhide toggle when true. */
+    canToggleHidden?: boolean
 }
 
 /**
@@ -233,7 +254,7 @@ interface GroupsDataTableProps {
  * Follows the shared data-table pattern used across the admin app
  * (search toolbar, view options, sortable headers, pagination).
  */
-export function GroupsDataTable({ data, canExport = false }: GroupsDataTableProps) {
+export function GroupsDataTable({ data, canExport = false, canToggleHidden = false }: GroupsDataTableProps) {
     const [sorting, setSorting] = React.useState<SortingState>([])
     const [columnVisibility, setColumnVisibility] =
         React.useState<VisibilityState>({})
@@ -242,8 +263,8 @@ export function GroupsDataTable({ data, canExport = false }: GroupsDataTableProp
     const [rowSelection, setRowSelection] = React.useState({})
 
     const allColumns = React.useMemo<ColumnDef<QuestionGroupRow>[]>(
-        () => [makeSelectColumn<QuestionGroupRow>(), ...getGroupColumns(canExport)],
-        [canExport]
+        () => [makeSelectColumn<QuestionGroupRow>(), ...getGroupColumns(canExport, canToggleHidden)],
+        [canExport, canToggleHidden]
     )
 
     const table = useReactTable({

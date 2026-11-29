@@ -40,7 +40,6 @@ const AddAssessment = ({ cdata }: { cdata: CData }) => {
       date: undefined,
       maxtime: "",
       accesskey: 0,
-      maxscore: 0,
       tabswitches: 0,
       active: false,
     },
@@ -177,26 +176,8 @@ const AddAssessment = ({ cdata }: { cdata: CData }) => {
                   }}
                 />
 
-                {/* Max Score */}
-                <FormField
-                  control={form.control}
-                  name="maxscore"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Max Score</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="number"
-                          {...field}
-                          onChange={(e) => field.onChange(e.target.valueAsNumber)}
-                          disabled={isLoading}
-                          placeholder="100"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                {/* Max Score is derived from the attached questions
+                    (MCQ count + Σ code maxscore) — no manual input. */}
 
                 {/* Tab Switches */}
                 <FormField

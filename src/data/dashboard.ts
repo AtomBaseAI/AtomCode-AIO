@@ -72,8 +72,10 @@ export const getDashboardCounts = async (): Promise<DashboardCounts> => {
     ] = await Promise.all([
       db.user.count(),
       db.staff.count(),
-      db.course.count(),
-      db.module.count(),
+      // Hidden courses are excluded from the admin dashboard stats
+      // (super-admin-only visibility).
+      db.course.count({ where: { hidden: false } }),
+      db.module.count({ where: { course: { hidden: false } } }),
       db.codeQuestion.count(),
       db.mCQQuestion.count(),
       db.assessments.count(),
@@ -152,7 +154,10 @@ export const getCourseEnrollments = async (limit = 8): Promise<CourseEnrollment[
         _count: true,
         _avg: { completionPercentage: true },
       }),
-      db.course.findMany({ select: { id: true, title: true } }),
+      db.course.findMany({
+        where: { hidden: false },
+        select: { id: true, title: true },
+      }),
     ]);
     return grouped
       .map((g) => ({

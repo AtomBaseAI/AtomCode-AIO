@@ -61,6 +61,15 @@ export const MCQTableSchema = z.object({
     iscodesnippet: z.boolean(),
     topic: z.string().optional(),
     subtopic: z.string().optional(),
+    // Bank group the MCQ belongs to (for the question-group faceted filter
+    // and the rich group-style preview).
+    questionGroupId: z.string().optional().nullable(),
+    questionGroup: z
+        .object({ title: z.string() })
+        .nullable()
+        .optional(),
+    snippetLang: z.string().optional().nullable(),
+    tags: z.string().optional().nullable(),
 });
 
 export const MCQUpdateSchema = z.object({

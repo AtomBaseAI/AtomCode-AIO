@@ -4,18 +4,46 @@ import { ColumnDef } from "@tanstack/react-table"
 import { DataTableColumnHeader } from "@/components/data-tables/data-table-column-header"
 import { textFilterFn } from "@/components/data-tables/topic-subtopic-filters"
 import { MCQTableType } from "@/schemas/mcq-schema"
+import { makeQuestionGroupColumn } from "@/components/data-tables/question-group-column"
 import RemoveModuleMCQ from "@/components/module-questions/module-mcq-table/mmc-remove"
 import EditMCQForm from "@/components/mcq/mcq-edit-form"
-import MCPreview from "@/components/mcq/mcq-table/preview/mc-preview"
+import GroupMcqPreview from "@/components/question-group/group-mcq-preview"
+import type { GroupMcqRow } from "@/schemas/group-mcq-schema"
+
+/**
+ * Builds a GroupMcqRow-shaped payload for the rich question-group preview
+ * from a module MCQ row.
+ */
+function toGroupMcqRow(data: MCQTableType): GroupMcqRow {
+    return {
+        id: data.id,
+        title: data.title,
+        description: data.description,
+        difficulty: data.difficulty ?? "easy",
+        topic: data.topic ?? null,
+        subtopic: data.subtopic ?? null,
+        Option1: data.Option1,
+        Option2: data.Option2,
+        Option3: data.Option3,
+        Option4: data.Option4,
+        CorrectOption: data.CorrectOption,
+        referenceimg: data.referenceimg ?? null,
+        codesnippet: data.codesnippet ?? null,
+        iscodesnippet: data.iscodesnippet,
+        snippetLang: data.snippetLang ?? null,
+        tags: data.tags ?? null,
+        groupTitle: data.questionGroup?.title ?? null,
+    }
+}
 
 /**
  * Columns for the module MCQ questions table (admin module → MCQ page).
  *
- * Row actions are Preview / Edit / Remove — "Remove" only detaches the MCQ
- * from this module; it never deletes the MCQ from the question bank.
+ * Row actions are Preview / Edit / Unassign — "Unassign" only detaches the
+ * MCQ from this module; it never deletes the MCQ from the question bank.
  */
 export const columns: ColumnDef<MCQTableType>[] = [
-
+  makeQuestionGroupColumn<MCQTableType>(),
   {
     accessorKey: "title",
     header: ({ column }) => (
@@ -113,7 +141,7 @@ export const columns: ColumnDef<MCQTableType>[] = [
       return (
         <div className="flex items-center">
           <span className="flex gap-2">
-            <MCPreview question={data} />
+            <GroupMcqPreview mcq={toGroupMcqRow(data)} />
             <EditMCQForm mcq={data} />
             {/* RemoveModuleMCQ resolves the module id from the route params. */}
             <RemoveModuleMCQ mcqId={qid} />

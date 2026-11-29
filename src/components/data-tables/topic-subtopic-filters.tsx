@@ -53,22 +53,25 @@ function buildTextFilterOptions(
 }
 
 /**
- * Topic / Sub Topic faceted filters shared by all admin question tables
- * (question groups, assessments, modules, MCQs and their add-pickers).
+ * Topic / Sub Topic / Question-Group faceted filters shared by all admin
+ * question tables (question groups, assessments, modules, MCQs and their
+ * add-pickers).
  *
- * Options are derived from the table's own data, so each table only lists the
- * topics/subtopics that actually appear in its rows — no props needed. The
- * columns are expected to be registered under the "topic" and "subtopic"
- * accessor keys (with `textFilterFn` as their filterFn); a filter is only
- * rendered when the column exists and has at least one value.
+ * Options are derived from the table's own data, so each table only lists
+ * the topics/subtopics/groups that actually appear in its rows — no props
+ * needed. Columns are expected to be registered under the "topic",
+ * "subtopic" and (optionally) "questionGroup" accessor keys (with
+ * `textFilterFn` as their filterFn); a filter is only rendered when the
+ * column exists and has at least one value.
  */
 export function TopicSubtopicFilters<TData>({
     table,
 }: TopicSubtopicFiltersProps<TData>) {
     const topicColumn = table.getColumn("topic")
     const subtopicColumn = table.getColumn("subtopic")
+    const groupColumn = table.getColumn("questionGroup")
 
-    if (!topicColumn && !subtopicColumn) return null
+    if (!topicColumn && !subtopicColumn && !groupColumn) return null
 
     const topicOptions = buildTextFilterOptions(
         topicColumn?.getFacetedUniqueValues() as Map<unknown, number> | undefined
@@ -78,9 +81,19 @@ export function TopicSubtopicFilters<TData>({
             | Map<unknown, number>
             | undefined
     )
+    const groupOptions = buildTextFilterOptions(
+        groupColumn?.getFacetedUniqueValues() as Map<unknown, number> | undefined
+    )
 
     return (
         <>
+            {groupColumn && groupOptions.length > 0 && (
+                <DataTableFacetedFilter
+                    column={groupColumn}
+                    title="Question Group"
+                    options={groupOptions}
+                />
+            )}
             {topicColumn && topicOptions.length > 0 && (
                 <DataTableFacetedFilter
                     column={topicColumn}

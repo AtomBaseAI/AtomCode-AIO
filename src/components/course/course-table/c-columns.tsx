@@ -7,6 +7,7 @@ import { formatDate } from '@/lib/utils';
 import DeleteCourse from "@/components/course/course-table/c-delete"
 import CEdit from "@/components/course/course-table/c-edit"
 import { CourseExportDialog } from "@/components/course/course-table/c-export"
+import CourseHiddenToggle from "@/components/course/course-table/c-hidden-toggle"
 import CModules from "@/components/course/course-table/c-modules"
 import CStudents from "@/components/course/course-table/c-students"
 import CFeedbacks from "@/components/course/course-table/c-feedbacks";
@@ -16,9 +17,13 @@ import CAssessments from "@/components/course/course-table/c-assessments";
 /**
  * Course table columns factory. `canExport` is false for regular admins —
  * course import / export is super-admin-only, so the per-row export
- * button only renders for the super admin role.
+ * button only renders for the super admin role. Same for the hide/unhide
+ * toggle: hidden courses are visible only to the super admin.
  */
-export const getCourseColumns = (canExport: boolean): ColumnDef<CourseTableType>[] => [
+export const getCourseColumns = (
+  canExport: boolean,
+  canToggleHidden: boolean
+): ColumnDef<CourseTableType>[] => [
 
   {
     accessorKey: "title",
@@ -32,6 +37,11 @@ export const getCourseColumns = (canExport: boolean): ColumnDef<CourseTableType>
           <span className="max-w-[300px] truncate font-medium line-clamp-1">
             {row.getValue("title")}
           </span>
+          {canToggleHidden && row.original.hidden && (
+            <span className="inline-flex items-center rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+              Hidden
+            </span>
+          )}
         </div>
       )
     },
@@ -158,6 +168,13 @@ export const getCourseColumns = (canExport: boolean): ColumnDef<CourseTableType>
             <CStaffs cid={cid} count={row.original.staffscount} />
             <CFeedbacks cid={cid} count={row.original.feedbackscount} />
             {canExport && <CourseExportDialog course={row.original} />}
+            {canToggleHidden && (
+              <CourseHiddenToggle
+                cid={cid}
+                title={row.original.title}
+                hidden={row.original.hidden}
+              />
+            )}
             <CEdit course={row.original} />
             <DeleteCourse cid={cid} />
           </span>

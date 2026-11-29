@@ -3,7 +3,11 @@ export const getModuleMCQsByModuleId = async (id: string) => {
     try {
         const moduleWithMCQs = await db.module.findUnique({
             where: { id },
-            include: { mcqQuestions: true }
+            include: {
+                mcqQuestions: {
+                    include: { questionGroup: { select: { title: true } } },
+                },
+            }
         });
 
         if (moduleWithMCQs) {
@@ -20,7 +24,11 @@ export const getAssessmentMCQsByAssessmentId = async (id: string) => {
     try {
         const assessmentWithMCQs = await db.assessments.findUnique({
             where: { id },
-            include: { mcqQuestions: true }
+            include: {
+                mcqQuestions: {
+                    include: { questionGroup: { select: { title: true } } },
+                },
+            }
         });
 
         if (assessmentWithMCQs) {
@@ -53,6 +61,7 @@ export const getAllBankMcqs = async () => {
     try {
         return await db.mCQQuestion.findMany({
             orderBy: { title: "asc" },
+            include: { questionGroup: { select: { title: true } } },
         });
     } catch (error) {
         console.error("Error fetching bank MCQs:", error);

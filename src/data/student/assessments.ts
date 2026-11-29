@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { visibilityFilter } from "@/lib/visibility";
 import { formatDate, getISTParts } from '@/lib/utils';
 
 function addMinutesToTime(time: string, minutesToAdd: number): string {
@@ -40,7 +41,12 @@ function isTimeInRange(current: string, start: string, end: string): boolean {
 
 export async function getAssessmentsByUserId(userId: string) {
     const userCourses = await db.userCourse.findMany({
-        where: { userId, active: true },
+        where: {
+            userId,
+            active: true,
+            // Hidden courses never reach students (super-admin-only visibility).
+            course: { ...(await visibilityFilter()) },
+        },
         select: {
             course: {
                 select: {

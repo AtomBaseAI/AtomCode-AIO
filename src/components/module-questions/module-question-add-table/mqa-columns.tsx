@@ -4,11 +4,10 @@ import { ColumnDef } from "@tanstack/react-table"
 import { DataTableColumnHeader } from "@/components/data-tables/data-table-column-header"
 import { textFilterFn } from "@/components/data-tables/topic-subtopic-filters"
 import { QuestionTableType } from "@/schemas/question-schema"
+import { makeQuestionGroupColumn } from "@/components/data-tables/question-group-column"
 
-
-
-// export const columns: ColumnDef<ModuleQuestionTableQuestionType>[] = [
 export const columns: ColumnDef<QuestionTableType>[] = [
+  makeQuestionGroupColumn<QuestionTableType>(),
   {
     accessorKey: "title",
     header: ({ column }) => (

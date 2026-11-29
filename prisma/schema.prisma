@@ -212,6 +212,10 @@ model Course {
   //              only after the previous one is completed (moduledate ignored)
   //   openflow — all modules open to everyone in any order at any time
   completionOrder    String               @default("openflow")
+  // Super-admin visibility switch: hidden courses are ONLY visible to the
+  // super admin — every other role (admin, staff, student, desktop API)
+  // has them filtered out of lists and detail pages.
+  hidden             Boolean              @default(false)
   userCourses        UserCourse[]
   staffCourses       StaffCourse[]
   assessments        Assessments[]
@@ -366,6 +370,10 @@ model QuestionGroup {
   id           String         @id @default(uuid())
   title        String
   createdAt    DateTime       @default(now())
+  // Super-admin visibility switch: hidden question groups are ONLY visible
+  // to the super admin — admins (and every other role) never see them in
+  // the question-groups page or any group picker.
+  hidden       Boolean        @default(false)
   questions    CodeQuestion[]
   mcqQuestions MCQQuestion[]
   topics       Topic[]

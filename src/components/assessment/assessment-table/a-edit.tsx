@@ -21,7 +21,6 @@ const AEdit = ({ assessment }: { assessment: AssessmentTableType }) => {
         maxtime: assessment.maxtime,
         accesskey: assessment.accesskey,
         language: assessment.language,
-        maxscore: assessment.maxscore,
         tabswitches: assessment.tabswitches,
         active: assessment.active,
     }

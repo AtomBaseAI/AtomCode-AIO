@@ -4,8 +4,11 @@ import { RegisterFormStaff } from "@/components/auth/register-form-staff";
 import { RegisterFormStudent } from "@/components/auth/register-form-student";
 import { RegisterGate } from "@/components/auth/register-gate";
 import { getBrandingSettings } from "@/lib/branding-settings";
-import { isMaintenanceMode } from "@/lib/platform-settings";
-import { Wrench } from "lucide-react";
+import {
+  getPlatformSettings,
+  isMaintenanceMode,
+} from "@/lib/platform-settings";
+import { Wrench, UserPlus } from "lucide-react";
 
 // Branding + maintenance mode + registration toggles are DB-backed and
 // admin-editable at runtime — prerendering would freeze them at build
@@ -22,10 +25,20 @@ export const dynamic = "force-dynamic";
 // While maintenance mode is on, registration is unavailable: the form is
 // replaced by a notice and the register actions reject every attempt.
 export default async function Register() {
-  const [{ clientName }, maintenance] = await Promise.all([
+  const [{ clientName }, maintenance, settings] = await Promise.all([
     getBrandingSettings(),
     isMaintenanceMode(),
+    getPlatformSettings(),
   ]);
+
+  // Both self-registration switches closed (and not under maintenance):
+  // show a dedicated closed notice instead of the access-code gate — the
+  // gate would only dead-end, since the server rejects every code when
+  // registration is disabled for the code's role.
+  const registrationsClosed =
+    !maintenance &&
+    !settings.allowStudentRegister &&
+    !settings.allowStaffRegister;
 
   return (
     <>
@@ -54,6 +67,37 @@ export default async function Register() {
                   <p className="text-sm text-muted-foreground">
                     New account registrations are temporarily disabled while
                     the application is under maintenance.
+                  </p>
+                </div>
+                <p className="px-8 text-center text-sm text-muted-foreground">
+                  Already have an account?{" "}
+                  <Link
+                    href="/login"
+                    className="underline underline-offset-4 hover:text-primary"
+                  >
+                    Login
+                  </Link>
+                </p>
+              </>
+            ) : registrationsClosed ? (
+              <>
+                <div className="flex flex-col space-y-2 text-center">
+                  <h1 className="text-2xl font-semibold tracking-tight">
+                    Registration closed
+                  </h1>
+                  <p className="text-sm text-muted-foreground">
+                    {clientName} is not accepting new registrations right now.
+                  </p>
+                </div>
+                <div
+                  role="alert"
+                  className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-8 text-center"
+                >
+                  <UserPlus className="h-8 w-8 text-muted-foreground" aria-hidden />
+                  <p className="text-sm text-muted-foreground">
+                    Both student and staff self-registration have been
+                    disabled by the administrator. Please contact your
+                    administrator for an account.
                   </p>
                 </div>
                 <p className="px-8 text-center text-sm text-muted-foreground">

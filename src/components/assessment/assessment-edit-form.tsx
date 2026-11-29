@@ -28,7 +28,6 @@ type AssessmentData = {
     date: Date
     maxtime: string
     accesskey: number
-    maxscore: number
     tabswitches: number
     active: boolean
 }
@@ -191,25 +190,8 @@ const EditAssessment = ({ data, trigger, onSuccess }: EditAssessmentProps) => {
                                     }}
                                 />
 
-                                {/* Max Score */}
-                                <FormField
-                                    control={form.control}
-                                    name="maxscore"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Max Score</FormLabel>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    {...field}
-                                                    onChange={(e) => field.onChange(e.target.valueAsNumber)}
-                                                    disabled={isLoading}
-                                                />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
+                                {/* Max Score is derived from the attached questions
+                                    (MCQ count + Σ code maxscore) — no manual input. */}
 
                                 {/* Tab Switches */}
                                 <FormField

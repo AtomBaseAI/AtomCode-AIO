@@ -6,7 +6,14 @@
 import * as z from "zod";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/action-guards";
+import { requireAdmin, requireSuperAdmin } from "@/lib/action-guards";
+import {
+  AI_SETTING_KEYS,
+  deleteAiSetting,
+  invalidateAiSettingsCache,
+  setAiSetting,
+} from "@/lib/ai-settings";
+import { setUserAccessSetting } from "@/lib/access-settings";
 import {
   deleteRegistrationCode,
   generateAccessCode,
@@ -22,8 +29,10 @@ import {
 import { unstable_update } from "@/auth";
 import {
   AdminProfileSchema,
+  AiAssistantSettingsSchema,
   BrandingSettingsSchema,
   PlatformSettingSchema,
+  UserAccessSettingSchema,
 } from "@/schemas/settings-schema";
 
 /** Update the signed-in admin's own name/email (email must stay unique). */
@@ -198,6 +207,85 @@ export const resetBrandingSettings = async () => {
   try {
     await resetBrandingRows();
     return { success: "Client details reset to defaults!" };
+  } catch {
+    return { error: "Something went wrong!" };
+  }
+};
+
+/**
+ * Update ATOM AI Assistant settings (super-admin only — the System tab).
+ * Only the provided fields are written:
+ * - enabled → master switch, applies to the very next student request
+ *   (UI hidden + server actions/API refuse).
+ * - apiKey  → empty string CLEARS the stored key (env fallback applies);
+ *             a non-empty value replaces it. The raw key never round-trips
+ *             back to the client.
+ * - model   → empty string CLEARS the stored model override.
+ */
+export const updateAiAssistantSettings = async (
+  values: z.infer<typeof AiAssistantSettingsSchema>
+) => {
+  const session = await requireSuperAdmin();
+  if (!session) return { error: "Unauthorized" };
+
+  const validated = AiAssistantSettingsSchema.safeParse(values);
+  if (!validated.success) return { error: "Invalid settings" };
+
+  const { enabled, apiKey, model } = validated.data;
+
+  try {
+    if (typeof enabled === "boolean") {
+      await setAiSetting(AI_SETTING_KEYS.enabled, String(enabled));
+    }
+    if (apiKey !== undefined) {
+      if (apiKey === "") {
+        await deleteAiSetting(AI_SETTING_KEYS.apiKey);
+      } else {
+        await setAiSetting(AI_SETTING_KEYS.apiKey, apiKey);
+      }
+    }
+    if (model !== undefined) {
+      if (model === "") {
+        await deleteAiSetting(AI_SETTING_KEYS.model);
+      } else {
+        await setAiSetting(AI_SETTING_KEYS.model, model);
+      }
+    }
+    // Cache is already invalidated per write — keep it explicit for safety.
+    invalidateAiSettingsCache();
+    revalidatePath("/superadmin/settings");
+    revalidatePath("/admin/settings");
+    return { success: "AI assistant settings saved!" };
+  } catch {
+    return { error: "Something went wrong!" };
+  }
+};
+
+/**
+ * Toggle a student access channel (super-admin only — Security tab):
+ * - access.userWebApi     → the browser/web app channel for students.
+ * - access.userDesktopApi → the desktop app (Bearer /api/desktop/*) channel.
+ * When one channel is off, students can only reach the platform through
+ * the other; both off locks students out entirely (admins/staff unaffected).
+ */
+export const updateUserAccessSetting = async (
+  values: z.infer<typeof UserAccessSettingSchema>
+) => {
+  const session = await requireSuperAdmin();
+  if (!session) return { error: "Unauthorized" };
+
+  const validated = UserAccessSettingSchema.safeParse(values);
+  if (!validated.success) return { error: "Invalid setting" };
+
+  const { key, value } = validated.data;
+
+  try {
+    await setUserAccessSetting(key, String(value));
+    // The flags are read on student sign-in, student pages and desktop API
+    // calls — keep the sign-in surface fresh so a toggle applies instantly.
+    revalidatePath("/login");
+    revalidatePath("/student");
+    return { success: "Setting saved!" };
   } catch {
     return { error: "Something went wrong!" };
   }

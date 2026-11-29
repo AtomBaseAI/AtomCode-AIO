@@ -113,6 +113,25 @@ export function formatTime12(
   return `${pad2(hour12)}:${pad2(parts.minute)} ${ampm}`
 }
 
+/**
+ * Duration formatter for time-spent values stored in SECONDS (module /
+ * assessment tables). Produces a compact "Xh Ym Zs" string, e.g.
+ * 1320 → "22m 0s", 19800 → "5h 30m 0s". Not a clock time — use formatTime
+ * for time-of-day values.
+ */
+export function formatDuration(totalSeconds: number | null | undefined): string {
+  const seconds = Math.max(Number(totalSeconds ?? 0), 0)
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const secs = seconds % 60
+
+  const parts: string[] = []
+  if (hours > 0) parts.push(`${hours}h`)
+  if (minutes > 0 || hours > 0) parts.push(`${minutes}m`)
+  parts.push(`${secs}s`)
+  return parts.join(" ")
+}
+
 export interface ISTParts {
   /** Calendar year in the app timezone. */
   year: number

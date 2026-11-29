@@ -6,6 +6,7 @@ import * as z from "zod";
 import { revalidatePath } from "next/cache";
 import { AddMCQSchema, BulkImportMCQSchema, DeleteMCQSchema, MCQUpdateSchema } from "@/schemas/mcq-schema";
 import { requireAdmin } from "@/lib/action-guards";
+import { recalcAssessmentMaxScore } from "@/lib/maxscore";
 
 /** "Easy"/"HARD"/unknown → "easy" | "medium" | "hard" (default "easy"). */
 function normalizeDifficulty(raw: unknown): string {
@@ -309,3 +310,121 @@ export const deletemcqbulk = async (ids: string[]) => {
     }
     return { success: `${deleted} MCQ(s) deleted.`, skipped: skipped > 0 ? skipped : undefined };
 }
+
+
+/**
+ * Attach existing bank MCQs to an assessment. MCQ→assessment is a nullable
+ * FK (an MCQ lives in AT MOST one assessment), so only MCQs that are not
+ * already assigned to any assessment can be attached; the rest are reported
+ * as skipped so the picker can hide them next refresh.
+ */
+export const addassessmentmcqs = async (
+    assessmentId: string,
+    mcqIds: string[]
+) => {
+    const session = await requireAdmin();
+    if (!session) return { error: "Only admins can manage assessment MCQs." };
+
+    const validIds = (mcqIds ?? []).filter(
+        (id) => typeof id === "string" && id.trim().length > 0
+    );
+    if (validIds.length === 0) return { error: "No MCQs selected." };
+
+    const assessment = await db.assessments.findUnique({
+        where: { id: assessmentId },
+        select: { id: true },
+    });
+    if (!assessment) return { error: "Assessment not found." };
+
+    // An MCQ belongs to at most one assessment — only unassigned MCQs are
+    // attachable, and the guarded updateMany keeps that invariant even if
+    // a stale client sends already-assigned ids.
+    const result = await db.mCQQuestion.updateMany({
+        where: {
+            id: { in: validIds },
+            assessmentsId: null,
+        },
+        data: { assessmentsId: assessmentId },
+    });
+
+    if (result.count === 0) {
+        return {
+            error:
+                "Selected MCQ(s) are already assigned to an assessment. Unassign them first.",
+        };
+    }
+
+    await recalcAssessmentMaxScore(assessmentId);
+    revalidatePath("/admin/courses");
+
+    const skipped = validIds.length - result.count;
+    return {
+        success: `${result.count} MCQ(s) added to the assessment.`,
+        skipped: skipped > 0 ? skipped : undefined,
+    };
+};
+
+/**
+ * Unassign a single MCQ from an assessment — clears the nullable
+ * assessmentsId FK; the MCQ itself stays in the question bank.
+ */
+export const unassignassessmentmcq = async (
+    mcqId: string,
+    assessmentId: string
+) => {
+    const session = await requireAdmin();
+    if (!session) return { error: "Only admins can manage assessment MCQs." };
+
+    const mcq = await db.mCQQuestion.findUnique({
+        where: { id: mcqId },
+        select: { id: true, assessmentsId: true },
+    });
+    if (!mcq) return { error: "MCQ not found." };
+    if (mcq.assessmentsId !== assessmentId) {
+        return { error: "MCQ is not part of this assessment." };
+    }
+
+    await db.mCQQuestion.update({
+        where: { id: mcqId },
+        data: { assessmentsId: null },
+    });
+
+    await recalcAssessmentMaxScore(assessmentId);
+    revalidatePath("/admin/courses");
+    return {
+        success: "MCQ unassigned from the assessment. It is still available in the question bank!",
+    };
+};
+
+/**
+ * Bulk-unassign MCQs from an assessment (the MCQs themselves stay in the
+ * question bank — mirrors the row-level unassign behaviour).
+ */
+export const unassignassessmentmcqsbulk = async (
+    assessmentId: string,
+    mcqIds: string[]
+) => {
+    const session = await requireAdmin();
+    if (!session) return { error: "Only admins can manage assessment MCQs." };
+
+    const validIds = (mcqIds ?? []).filter(
+        (id) => typeof id === "string" && id.trim().length > 0
+    );
+    if (validIds.length === 0) return { error: "No MCQs selected." };
+
+    const result = await db.mCQQuestion.updateMany({
+        where: {
+            id: { in: validIds },
+            assessmentsId: assessmentId,
+        },
+        data: { assessmentsId: null },
+    });
+
+    if (result.count === 0) {
+        return { error: "Selected MCQs are not part of this assessment." };
+    }
+
+    await recalcAssessmentMaxScore(assessmentId);
+    revalidatePath("/admin/courses");
+    return { success: `${result.count} MCQ(s) unassigned from the assessment.` };
+};

@@ -20,6 +20,27 @@ export const PlatformSettingSchema = z.object({
   value: z.boolean(),
 });
 
+/**
+ * ATOM AI Assistant settings (super-admin System tab).
+ * All fields optional — only the provided ones are written.
+ * - enabled: master switch; omit to leave unchanged.
+ * - apiKey:  DB key override; empty string CLEARS the stored key
+ *            (env OPENAI_API_KEY fallback applies again).
+ * - model:   model override; empty string CLEARS the stored model
+ *            (env OPENAI_MODEL → "gpt-4o-mini" fallback applies).
+ */
+export const AiAssistantSettingsSchema = z.object({
+  enabled: z.boolean().optional(),
+  apiKey: z.string().trim().max(300, "API key is too long").optional(),
+  model: z.string().trim().max(100, "Model name is too long").optional(),
+});
+
+/** Whitelisted student access-channel keys with their boolean value. */
+export const UserAccessSettingSchema = z.object({
+  key: z.enum(["access.userWebApi", "access.userDesktopApi"]),
+  value: z.boolean(),
+});
+
 /** http(s) URL, "#" (anchor/no-op) or empty (reset to default). */
 const httpUrl = (label: string) =>
   z

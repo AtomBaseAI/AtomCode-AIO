@@ -121,7 +121,9 @@ export const QuestionTableSchema = z.object({
     lang: z.string(),
     topic: z.string().nullable(),
     subtopic: z.string().nullable(),
-    groupTitle: z.string().nullable().optional()
+    groupTitle: z.string().nullable().optional(),
+    questionGroupId: z.string().nullable().optional(),
+    questionGroup: z.object({ title: z.string() }).nullable().optional(),
     // inputconstrains: z.string().nullable(),
     // blacklist: z.string().nullable(),
     // whitelist: z.string().nullable()

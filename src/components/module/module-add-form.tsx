@@ -64,7 +64,6 @@ const AddModule = ({ cdata }: { cdata: CData }) => {
             title: '',
             moduledate: undefined,
             modulestatus: '',
-            maxscore: 0,
             concepturl: ''
         }
     })
@@ -204,27 +203,8 @@ const AddModule = ({ cdata }: { cdata: CData }) => {
                                     </div>
 
 
-                                    <div className="grid gap-1">
-                                        <FormField
-                                            control={form.control}
-                                            name="maxscore"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Module&apos;s Max Score</FormLabel>
-                                                    <FormControl>
-                                                        <Input
-                                                            {...field}
-                                                            value={field.value as string | number}
-                                                            disabled={isLoading}
-                                                            placeholder="50"
-                                                            type="number"
-                                                        />
-                                                    </FormControl>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                    </div>
+                                    {/* Max Score is derived from the attached questions
+                                        (MCQ count + Σ code maxscore) — no manual input. */}
                                     <div className="grid gap-1">
                                         <FormField
                                             control={form.control}

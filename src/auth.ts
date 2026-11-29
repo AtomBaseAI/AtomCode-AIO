@@ -6,6 +6,7 @@ import { LoginSchema } from "@/schemas/auth-schema";
 import { db } from "@/lib/db";
 import { authConfig } from "@/auth.config";
 import { getSuperAdminAuthCode } from "@/lib/superadmin-settings";
+import { getUserAccessSettings } from "@/lib/access-settings";
 import {
   gateAttempt,
   registerFailure,
@@ -52,11 +53,17 @@ class InvalidAuthCodeError extends CredentialsSignin {
   code = "invalid-auth-code";
 }
 
+/** Student credentials valid, but the web channel is disabled (Security tab). */
+class WebDisabledError extends CredentialsSignin {
+  code = "web-disabled";
+}
+
 export const LOGIN_ERRORS: Record<string, string> = {
   "invalid-credentials": "Invalid Credentials",
   "account-disabled": "This account has been disabled. Contact your administrator.",
   "rate-limited": `Too many failed attempts. Try again in ${LOGIN_LOCKOUT_MINUTES} minutes.`,
   "invalid-auth-code": "Invalid auth code",
+  "web-disabled": "Web access is currently disabled by the administrator. Please use the desktop application.",
 };
 
 /**
@@ -139,6 +146,19 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
           registerFailure(email);
           registerIpFailure(ip);
           throw new AccountDisabledError();
+        }
+
+        // 5.5 Student channel switch (settings → Security tab): when the web
+        //     API is disabled, students may only sign in through the desktop
+        //     app — which authenticates via its own login route and never
+        //     reaches authorize(). Admin/staff/superadmin are unaffected.
+        if (candidate === user && user) {
+          const access = await getUserAccessSettings();
+          if (!access.webApi) {
+            registerFailure(email);
+            registerIpFailure(ip);
+            throw new WebDisabledError();
+          }
         }
 
         // 6. Success — clear both failure budgets and issue the session.

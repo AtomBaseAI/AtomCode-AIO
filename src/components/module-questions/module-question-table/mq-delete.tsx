@@ -74,7 +74,7 @@ const RemoveModuleQuestion = ({ qid, mid }: { qid: string, mid: string }) => {
                     <Button
                         variant='outline'
                         size='icon'
-                        title="Remove from module"
+                        title="Unassign from module"
                         className="border-amber-500/70 bg-transparent hover:bg-amber-500/15"
                     >
                         <Link2Off className="size-5 bg-transparent text-amber-500" />
@@ -82,11 +82,11 @@ const RemoveModuleQuestion = ({ qid, mid }: { qid: string, mid: string }) => {
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
-                        <DialogTitle>Remove Question from Module</DialogTitle>
+                        <DialogTitle>Unassign Question from Module</DialogTitle>
                     </DialogHeader>
                     <DialogDescription>
-                        This will detach the question from this module. The question
-                        itself stays in the question bank and can be added back at
+                        This will unassign the question from this module. The question
+                        itself stays in the question bank and can be assigned back at
                         any time.
                     </DialogDescription>
                     <div className="grid gap-6">
@@ -139,7 +139,7 @@ const RemoveModuleQuestion = ({ qid, mid }: { qid: string, mid: string }) => {
                                             {isLoading && (
                                                 <LoaderIcon className="mr-2 h-4 w-4 animate-spin" />
                                             )}
-                                            Remove
+                                            Unassign
                                         </Button>
                                     </span>
                                 </div>

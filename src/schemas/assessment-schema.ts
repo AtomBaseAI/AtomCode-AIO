@@ -8,7 +8,6 @@ export const AddAssessmentSchema = z.object({
     maxtime: z.string().min(1, { message: "Max time is required" }),
     accesskey: z.number(),
     language: z.string().min(1, { message: "Language is required" }),
-    maxscore: z.number(),
     tabswitches: z.number(),
     active: z.boolean().default(false)
 })
@@ -30,6 +29,9 @@ export const AssessmentTableSchema = z.object({
     mcqcount: z.number(),
     codecount: z.number()
 });
+// NOTE: maxscore is DERIVED from the attached questions (MCQ count + Σ code
+// maxscore) and is recalculated on every question attach/detach — it is no
+// longer an admin input.
 export const UpdateAssessmentSchema = z.object({
     id: z.string(),
     title: z.string(),
@@ -37,7 +39,6 @@ export const UpdateAssessmentSchema = z.object({
     maxtime: z.string(),
     accesskey: z.number(),
     language: z.string(),
-    maxscore: z.number(),
     tabswitches: z.number(),
     active: z.boolean().default(false)
 });
@@ -77,6 +78,8 @@ export const AssessmentQuestionTableQuestionSchema = z.object({
     sourcecode: z.string().nullable().optional(),
     whitelist: z.string().nullable().optional(),
     blacklist: z.string().nullable().optional(),
+    questionGroupId: z.string().optional().nullable(),
+    questionGroup: z.object({ title: z.string() }).nullable().optional(),
 })
 
 export type AssessmentTableType = z.infer<typeof AssessmentTableSchema>

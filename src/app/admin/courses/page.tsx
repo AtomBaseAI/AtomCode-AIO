@@ -37,7 +37,7 @@ export default async function CoursesData() {
             <AddCourse />
           </div>
         </div>
-        <AdminCourseTable data={courses} canExport={isSuperAdmin} />
+        <AdminCourseTable data={courses} canExport={isSuperAdmin} canToggleHidden={isSuperAdmin} />
       </div>
     </>
   )

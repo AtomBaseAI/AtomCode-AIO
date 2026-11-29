@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { Button } from "@/components/ui/button"
-import { LayoutDashboard, Settings, PieChart, Package, Layers, ShieldCheck, Users, ShipWheel, Minimize, Maximize, Code, Code2, IndianRupee } from 'lucide-react'
+import { LayoutDashboard, Settings, PieChart, Package, Layers, ShieldCheck, Users, ShipWheel, Minimize, Maximize, Code, Code2, IndianRupee, Trophy } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
 import { ThemeToggle } from "@/components/theme-toggle"
 import {
@@ -143,6 +143,21 @@ const Sidebar = ({ role }: { role?: string }) => {
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
+          <TooltipProvider>
+            <Tooltip >
+              <TooltipTrigger asChild>
+                <span onClick={() => router.push(`${base}/leaderboard`)} className={`inline-flex items-center justify-center border-l-4 border-transparent py-3 transition-colors cursor-pointer ${isActive(`${base}/leaderboard`) ? 'text-primary border-primary' : ''}`}>
+                  <span className='h-6 w-6'>
+                    <Trophy fill='none' />
+                  </span>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side='right'>
+                <p className='z-50'>Leaderboard</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+
           <TooltipProvider>
             <Tooltip >
               <TooltipTrigger asChild>

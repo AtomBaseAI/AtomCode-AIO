@@ -1,10 +1,8 @@
 import { auth } from "@/auth";
 import Image from "next/image";
 import {
-  BadgeCheck,
   Bot,
   Building2,
-  CircleOff,
   KeyRound,
   Layers,
   ShieldAlert,
@@ -13,8 +11,6 @@ import {
 } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import AdminPassword from "@/components/settings/admin-password";
 import { AdminProfileForm } from "@/components/settings/admin-profile-form";
@@ -22,8 +18,13 @@ import { ClientDetailsForm } from "@/components/settings/client-details-form";
 import { PlatformSettings } from "@/components/settings/platform-settings";
 import { JudgeStatus } from "@/components/settings/judge-status";
 import { LookupManager } from "@/components/settings/lookup-manager";
+import {
+  AiAssistantSettings,
+  type AiAssistantConfig,
+} from "@/components/settings/ai-assistant-settings";
 import { AuthCodeForm } from "@/components/admin-manage/authcode-form";
 import { getPlatformSettings, getRegistrationCode } from "@/lib/platform-settings";
+import { getAiSettings } from "@/lib/ai-settings";
 import { getSuperAdminAuthCode } from "@/lib/superadmin-settings";
 import { getBrandingSettings } from "@/lib/branding-settings";
 import { getLookups } from "@/lib/lookup";
@@ -47,13 +48,14 @@ const Settings = async () => {
   const role = (session.user as { role?: string }).role;
   const isSuperAdmin = role === "superadmin";
 
-  const [platformSettings, branding, studentCode, staffCode, lookups, superAdminAuthCode] = await Promise.all([
+  const [platformSettings, branding, studentCode, staffCode, lookups, superAdminAuthCode, aiSettings] = await Promise.all([
     getPlatformSettings(),
     getBrandingSettings(),
     getRegistrationCode("student"),
     getRegistrationCode("staff"),
     getLookups(),
     isSuperAdmin ? getSuperAdminAuthCode() : Promise.resolve(null),
+    getAiSettings(),
   ]);
 
   // Server-side config statuses (env is only readable on the server).
@@ -68,8 +70,16 @@ const Settings = async () => {
   const judgeConfigured =
     judgeUrls.length > 0 ||
     Boolean(process.env.LAMBDA_JUDGE_URL || process.env.NEXT_PUBLIC_LAMBDA_URL);
-  const aiConfigured = Boolean(process.env.OPENAI_API_KEY);
-  const aiModel = process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const envKeyConfigured = Boolean(process.env.OPENAI_API_KEY);
+  const envModel = process.env.OPENAI_MODEL || "gpt-4o-mini";
+
+  const aiConfig: AiAssistantConfig = {
+    enabled: aiSettings.enabled,
+    hasApiKey: aiSettings.hasApiKey,
+    envKeyConfigured,
+    model: aiSettings.model,
+    envModel,
+  };
 
   return (
     // Same content-span spacing rule as /admin/questions-groups:
@@ -197,35 +207,13 @@ const Settings = async () => {
                     <Bot className="h-5 w-5 text-purple-600" aria-hidden />
                     ATOM AI Assistant
                   </CardTitle>
-                  <CardDescription>OpenAI-backed code tutor for students</CardDescription>
+                  <CardDescription>
+                    OpenAI-backed code tutor — turn it off to hide it from every
+                    student
+                  </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-3 text-sm">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">API key</span>
-                    {aiConfigured ? (
-                      <Badge
-                        variant="outline"
-                        className="border-green-600/40 bg-green-500/10 text-green-600 dark:text-green-400"
-                      >
-                        <BadgeCheck className="mr-1 h-3 w-3" aria-hidden />
-                        Configured
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="border-amber-600/40 bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                        <CircleOff className="mr-1 h-3 w-3" aria-hidden />
-                        Not configured
-                      </Badge>
-                    )}
-                  </div>
-                  <Separator />
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">Model</span>
-                    <span className="font-medium">{aiModel}</span>
-                  </div>
-                  <Separator />
-                  <p className="text-xs text-muted-foreground">
-                    Keys are managed via server environment variables (OPENAI_API_KEY, OPENAI_MODEL) — never stored in the database.
-                  </p>
+                <CardContent>
+                  <AiAssistantSettings initial={aiConfig} />
                 </CardContent>
               </Card>
 
@@ -236,7 +224,8 @@ const Settings = async () => {
                     Batches &amp; Departments
                   </CardTitle>
                   <CardDescription>
-                    Dynamic lookup lists used across registration forms, student/staff forms and table filters
+                    Dynamic lookup lists with live student counts — deleting
+                    unassigns affected students and requires the super admin PIN
                   </CardDescription>
                 </CardHeader>
                 <CardContent>

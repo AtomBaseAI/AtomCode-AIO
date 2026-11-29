@@ -24,6 +24,8 @@ export type QuestionGroupRow = {
     id: string;
     title: string;
     createdAt: string;
+    /** Super-admin-only visibility flag (always false for non-superadmins). */
+    hidden: boolean;
     /** Code questions (CodeQuestion) inside the group. */
     questionCount: number;
     /** MCQ questions (MCQQuestion) inside the group. */

@@ -8,6 +8,7 @@ import {
   CORS_HEADERS,
 } from "@/lib/desktop-auth";
 import { safeProfile } from "@/lib/desktop-helpers";
+import { getUserAccessSettings } from "@/lib/access-settings";
 import {
   gateAttempt,
   registerFailure,
@@ -90,6 +91,16 @@ export async function POST(req: Request) {
     // would re-open the enumeration oracle this route just removed.
     if (!user.isActive) {
       return fail(403, "Your account has been deactivated. Contact your admin.");
+    }
+
+    // Channel switch (settings → Security tab): when the desktop API is
+    // disabled, students can only use the web app — refuse to mint tokens.
+    const access = await getUserAccessSettings();
+    if (!access.desktopApi) {
+      return fail(
+        403,
+        "Desktop app access is currently disabled by the administrator. Please use the web app."
+      );
     }
 
     // Success — reset both failure budgets.

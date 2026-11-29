@@ -5,15 +5,19 @@ import * as z from 'zod'
 import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/action-guards"
 import { AddModuleSchema, DeleteModuleSchema, ModuleUpdateSchema } from "@/schemas/module-schema"
+import { recalcModuleMaxScore } from "@/lib/maxscore"
 
 export const addmodule = async (values: z.infer<typeof AddModuleSchema>) => {
     const session = await requireAdmin();
     if (!session) return { error: "Only admins can add modules." };
 
     const cid = values.courseId;
+    // maxscore is DERIVED from the attached questions — a fresh module
+    // starts at 0 and is recalculated on every question attach/detach.
     await db.module.create({
         data: {
             ...values,
+            maxscore: 0,
         }
     })
 
@@ -144,6 +148,9 @@ export const addmodulequestions = async (
         }
     });
 
+    // Max score is derived from the question set — keep it in sync.
+    await recalcModuleMaxScore(moduleId);
+
     revalidatePath(`/admin/courses`)
     return { success: "Questions added to module successfully!" };
 }
@@ -179,8 +186,11 @@ export const removemodulequestion = async (
         }
     });
 
+    // Max score is derived from the question set — keep it in sync.
+    await recalcModuleMaxScore(mid);
+
     revalidatePath(`/admin/courses`)
-    return { success: "Question removed from module. It is still available in the question bank!" };
+    return { success: "Question unassigned from module. It is still available in the question bank!" };
 }
 
 /**
@@ -264,6 +274,9 @@ export const addmodulemcqs = async (moduleId: string, mcqIds: string[]) => {
         },
     });
 
+    // Max score is derived from the question set — keep it in sync.
+    await recalcModuleMaxScore(moduleId);
+
     revalidatePath("/admin/courses");
     const skipped = validIds.length - addableIds.length;
     return {
@@ -299,8 +312,11 @@ export const removemodulemcq = async (mcqId: string, mid: string) => {
         },
     });
 
+    // Max score is derived from the question set — keep it in sync.
+    await recalcModuleMaxScore(mid);
+
     revalidatePath("/admin/courses");
-    return { success: "MCQ removed from module. It is still available in the question bank!" };
+    return { success: "MCQ unassigned from module. It is still available in the question bank!" };
 }
 
 /**
@@ -338,8 +354,11 @@ export const removemodulemcqsbulk = async (mid: string, mcqIds: string[]) => {
         },
     });
 
+    // Max score is derived from the question set — keep it in sync.
+    await recalcModuleMaxScore(mid);
+
     revalidatePath("/admin/courses");
-    return { success: `${connectedIds.length} MCQ(s) removed from the module.` };
+    return { success: `${connectedIds.length} MCQ(s) unassigned from the module.` };
 }
 
 /**
@@ -377,6 +396,9 @@ export const deletemodulequestionsbulk = async (mid: string, qids: string[]) => 
         },
     });
 
+    // Max score is derived from the question set — keep it in sync.
+    await recalcModuleMaxScore(mid);
+
     revalidatePath("/admin/courses");
-    return { success: `${connectedIds.length} question(s) removed from the module.` };
+    return { success: `${connectedIds.length} question(s) unassigned from the module.` };
 }

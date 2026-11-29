@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { resolveAuthSecret } from "@/lib/auth-secret";
+import { getUserAccessSettings } from "@/lib/access-settings";
 
 /**
  * Token-based auth for the Electron desktop client (students only).
@@ -138,6 +139,19 @@ export function fail(status: number, error: string, extra?: Record<string, unkno
 }
 
 export async function authGuard(req: Request) {
+  // Channel switch (settings → Security tab): when the desktop API is
+  // disabled, every authenticated desktop call is rejected — even with a
+  // valid token, so disabling applies to existing sessions immediately.
+  const access = await getUserAccessSettings();
+  if (!access.desktopApi) {
+    return {
+      ctx: null,
+      response: fail(
+        403,
+        "Desktop app access is currently disabled by the administrator. Please use the web app."
+      ),
+    };
+  }
   const ctx = await requireDesktopStudent(req);
   if (!ctx) return { ctx: null, response: fail(401, "Unauthorized — invalid or expired token") };
   return { ctx, response: null };

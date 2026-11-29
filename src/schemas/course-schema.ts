@@ -42,6 +42,9 @@ export const CourseTableSchema = z.object({
     courseType: z.string().default("code-mcq"),
     anyLanguage: z.boolean().default(false),
     completionOrder: z.string(),
+    // Super-admin-only visibility flag — rows are pre-filtered server-side,
+    // so non-superadmins always receive false here.
+    hidden: z.boolean().default(false),
     modulescount: z.number(),
     assessmentscount: z.number(),
     studentscount: z.number().optional(),

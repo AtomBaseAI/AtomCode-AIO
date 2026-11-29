@@ -68,30 +68,50 @@ async function ensureSeeded() {
 
 /** Read both lookup lists (seeds defaults on first call). */
 export async function getLookups(): Promise<{
-  batches: (BatchOption & { id: string })[];
-  departments: (DepartmentOption & { id: string })[];
+  batches: (BatchOption & { id: string; studentCount: number })[];
+  departments: (DepartmentOption & { id: string; studentCount: number })[];
 }> {
   try {
     await ensureSeeded();
-    const [batches, departments] = await Promise.all([
+    const [batches, departments, batchCounts, deptCounts] = await Promise.all([
       db.batch.findMany({ orderBy: { value: "asc" } }),
       db.department.findMany({ orderBy: { label: "asc" } }),
+      // Live student counts per stored value — User.batch stores the batch
+      // display string, User.department the department value token.
+      db.user.groupBy({ by: ["batch"], _count: { _all: true } }),
+      db.user.groupBy({ by: ["department"], _count: { _all: true } }),
     ]);
+    const batchCountMap = new Map(
+      batchCounts.map((r) => [r.batch, r._count._all])
+    );
+    const deptCountMap = new Map(
+      deptCounts.map((r) => [r.department, r._count._all])
+    );
     return {
-      batches: batches.map((b) => ({ id: b.id, value: b.value })),
+      batches: batches.map((b) => ({
+        id: b.id,
+        value: b.value,
+        studentCount: batchCountMap.get(b.value) ?? 0,
+      })),
       departments: departments.map((d) => ({
         id: d.id,
         value: d.value,
         label: d.label,
+        studentCount: deptCountMap.get(d.value) ?? 0,
       })),
     };
   } catch {
     // Fault-tolerant fallback — static defaults (no ids → rows not deletable).
     return {
-      batches: DEFAULT_BATCHES.map((b, i) => ({ ...b, id: `default-batch-${i}` })),
+      batches: DEFAULT_BATCHES.map((b, i) => ({
+        ...b,
+        id: `default-batch-${i}`,
+        studentCount: 0,
+      })),
       departments: DEFAULT_DEPARTMENTS.map((d, i) => ({
         ...d,
         id: `default-department-${i}`,
+        studentCount: 0,
       })),
     };
   }
@@ -132,15 +152,69 @@ export async function addLookup(
   return { item: { id: created.id, value: created.value, label: created.label } };
 }
 
-/** Remove a lookup entry. Existing User/Staff rows keep their stored strings. */
+/**
+ * SMART DELETE — remove a lookup entry AND clean up every reference to it
+ * in one transaction:
+ * - Batch  → affected students have User.batch reset to null.
+ * - Department → affected students (User.department) AND staff
+ *   (Staff.department) are reset to null.
+ *
+ * Without this cleanup, User/Staff rows would keep stale stored strings and
+ * table filters would offer a batch/department that no longer exists.
+ * Returns the number of unassigned users/staff so the UI can confirm the
+ * exact impact of the delete.
+ */
 export async function deleteLookup(
   type: LookupType,
   id: string
-): Promise<{ error?: string }> {
-  if (type === "batch") {
-    await db.batch.delete({ where: { id } });
-  } else {
-    await db.department.delete({ where: { id } });
-  }
-  return {};
+): Promise<{
+  error?: string;
+  unassignedUsers: number;
+  unassignedStaff: number;
+}> {
+  const row =
+    type === "batch"
+      ? await db.batch.findUnique({ where: { id } })
+      : await db.department.findUnique({ where: { id } });
+  if (!row) return { error: "Entry not found (already deleted?)", unassignedUsers: 0, unassignedStaff: 0 };
+
+  const result = await db.$transaction(async (tx) => {
+    // Unassign every student carrying this value...
+    const unassignedUsers =
+      type === "batch"
+        ? (
+            await tx.user.updateMany({
+              where: { batch: row.value },
+              data: { batch: null },
+            })
+          ).count
+        : (
+            await tx.user.updateMany({
+              where: { department: row.value },
+              data: { department: null },
+            })
+          ).count;
+
+    // Departments are shared with staff accounts — clean those too.
+    const unassignedStaff =
+      type === "department"
+        ? (
+            await tx.staff.updateMany({
+              where: { department: row.value },
+              data: { department: null },
+            })
+          ).count
+        : 0;
+
+    // ...then remove the lookup entry itself.
+    if (type === "batch") {
+      await tx.batch.delete({ where: { id } });
+    } else {
+      await tx.department.delete({ where: { id } });
+    }
+
+    return { unassignedUsers, unassignedStaff };
+  });
+
+  return result;
 }

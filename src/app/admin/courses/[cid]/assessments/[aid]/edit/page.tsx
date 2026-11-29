@@ -22,10 +22,12 @@ const EditAssessmentx = async ({ params }: { params: Promise<{ cid: string; aid:
     maxtime: assessment.maxtime ?? "",
     accesskey: assessment.accesskey ?? 0,
     language: assessment.language ?? "",
-    maxscore: assessment.maxscore ?? 0,
     tabswitches: assessment.tabswitches ?? 0,
     active: assessment.active ?? false,
   };
+  // Max Score is DERIVED from the attached questions (MCQ count + Σ code
+  // maxscore) — displayed read-only, never edited by admins.
+  const derivedMaxScore = assessment.maxscore ?? 0;
 
   return (
     <div className="flex h-full flex-1 flex-col space-y-2 p-4 md:p-8 w-full">
@@ -61,7 +63,7 @@ const EditAssessmentx = async ({ params }: { params: Promise<{ cid: string; aid:
             <Detail label="Duration" value={initialData.maxtime} />
             <Detail label="Access Key" value={initialData.accesskey} />
             <Detail label="Language" value={initialData.language} />
-            <Detail label="Max Score" value={initialData.maxscore} />
+            <Detail label="Max Score" value={`${derivedMaxScore} (auto-calculated from questions)`} />
             <Detail label="Tab Switches" value={initialData.tabswitches} />
             <Detail label="Status" value={initialData.active ? "ACTIVE" : "INACTIVE"} />
           </div>

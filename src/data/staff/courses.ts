@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { visibilityFilter } from "@/lib/visibility";
 
 interface CourseWithCounts {
     modulescount: number;
@@ -18,7 +19,9 @@ interface CourseWithMetadata {
 export const getAllStaffCourses = async (sid: string): Promise<CourseWithCounts[]> => {
     try {
         const courses = await db.course.findMany({
+            // Hidden courses never reach staff (super-admin-only visibility).
             where: {
+                ...(await visibilityFilter()),
                 staffCourses: {
                     some: {
                         staffId: sid,
@@ -58,7 +61,10 @@ export const getAllStaffCourses = async (sid: string): Promise<CourseWithCounts[
 
 export const getCourseById = async (id: string) => {
     try {
-        const course = await db.course.findUnique({ where: { id } })
+        // Deep-link guard: hidden courses resolve as not-found for staff.
+        const course = await db.course.findFirst({
+            where: { id, ...(await visibilityFilter()) },
+        })
         return course
     }
     catch {
@@ -68,7 +74,7 @@ export const getCourseById = async (id: string) => {
 
 export const getCoursesCount = () => {
     try {
-        const ccount = db.course.count()
+        const ccount = db.course.count({ where: { hidden: false } })
         return ccount
     }
     catch {
@@ -81,7 +87,9 @@ export const getCoursesCount = () => {
 export const getCoursesWithMetadata = async (staffId: string): Promise<CourseWithMetadata[]> => {
     try {
         const courses = await db.course.findMany({
+            // Hidden courses never reach staff (super-admin-only visibility).
             where: {
+                ...(await visibilityFilter()),
                 staffCourses: {
                     some: {
                         staffId,
@@ -150,7 +158,9 @@ interface CourseModuleData {
 export const getAllCoursesModules = async (staffID: string): Promise<CourseModuleData[]> => {
     try {
         const courses = await db.course.findMany({
+            // Hidden courses never reach staff (super-admin-only visibility).
             where: {
+                ...(await visibilityFilter()),
                 staffCourses: {
                     some: {
                         staffId: staffID,

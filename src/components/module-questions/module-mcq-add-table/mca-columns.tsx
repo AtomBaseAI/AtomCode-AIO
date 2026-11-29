@@ -4,6 +4,7 @@ import { ColumnDef } from "@tanstack/react-table"
 import { DataTableColumnHeader } from "@/components/data-tables/data-table-column-header"
 import { textFilterFn } from "@/components/data-tables/topic-subtopic-filters"
 import { MCQTableType } from "@/schemas/mcq-schema"
+import { makeQuestionGroupColumn } from "@/components/data-tables/question-group-column"
 
 /**
  * Columns for the module "Add MCQ" picker table — lists unassigned MCQs
@@ -11,6 +12,7 @@ import { MCQTableType } from "@/schemas/mcq-schema"
  * actual attach, so no row actions here.
  */
 export const columns: ColumnDef<MCQTableType>[] = [
+  makeQuestionGroupColumn<MCQTableType>(),
   {
     accessorKey: "title",
     header: ({ column }) => (

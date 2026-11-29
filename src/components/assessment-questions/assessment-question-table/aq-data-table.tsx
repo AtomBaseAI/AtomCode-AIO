@@ -143,9 +143,9 @@ export function AQuestionDataTable<TData, TValue>({
         <BulkActionButton
           table={table}
           action={(ids) => deleteassessmentquestionsbulk(aid, ids)}
-          label="Remove from assessment"
-          dialogTitle="Remove selected questions from the assessment"
-          dialogDescription="The questions stay in the question bank; they are only detached from this assessment."
+          label="Unassign from assessment"
+          dialogTitle="Unassign selected questions from the assessment"
+          dialogDescription="The questions stay in the question bank; they are only detached from this assessment and can be assigned back later."
         />
       </BulkActionBar>
     </div>
