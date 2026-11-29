@@ -168,6 +168,9 @@ model User {
   userAssessmentMCQData  userAssessmentMCQData[]
   userAssessmentCodeData userAssessmentCodeData[]
   UserAssessmentData     UserAssessmentData[]
+  userLabs               UserLab[]
+  userLabCodeData        UserLabCodeData[]
+  userLabMcqData         UserLabMcqData[]
   activityDays           UserActivityDay[]
   passwordResetRequests  PasswordResetRequest[]
 }
@@ -369,6 +372,12 @@ model CodeQuestion {
   questionGroupId        String
   questionGroup          QuestionGroup            @relation(fields: [questionGroupId], references: [id], onDelete: Cascade)
 
+  // Labs this question is assigned to (many-to-many) — mirrors the module
+  // attach pattern: one lab-bank question can serve several labs at once.
+  labs                   Lab[]                    @relation("LabCodeQuestions")
+  // Per-lab attempt data (scoped to the lab, NOT shared with course modules).
+  userLabCodeData        UserLabCodeData[]
+
   // ── Question classification ─────────────────────────────────────────
   // "practice" | "lab" — lab questions surface company/frequency/acceptance
   // metadata (interview-prep style).
@@ -402,6 +411,13 @@ model QuestionGroup {
   id           String         @id @default(uuid())
   title        String
   createdAt    DateTime       @default(now())
+  // "course" | "lab" — course groups are plain practice banks; lab groups
+  // additionally manage a company registry and their questions carry
+  // company/frequency/acceptance metadata.
+  type         String         @default("course")
+  // Legacy group cover image — no longer editable from the group dialog
+  // (kept so previously uploaded covers keep rendering if referenced).
+  imageUrl     String?
   // Super-admin visibility switch: hidden question groups are ONLY visible
   // to the super admin — admins (and every other role) never see them in
   // the question-groups page or any group picker.
@@ -409,8 +425,27 @@ model QuestionGroup {
   questions    CodeQuestion[]
   mcqQuestions MCQQuestion[]
   topics       Topic[]
+  // Company registry — only used by lab-type groups. Managed from the
+  // group's topics page; feeds the company picker on question forms.
+  companies    Company[]
 
   @@index([title])
+}
+
+/**
+ * Company registry entry for one question group (lab-type groups only).
+ * Companies are unique per group (case handled at the API layer); deleting
+ * a group deletes its registry with it.
+ */
+model Company {
+  id        String        @id @default(uuid())
+  name      String
+  groupId   String
+  group     QuestionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([groupId, name])
+  @@index([groupId])
 }
 
 model Topic {
@@ -475,6 +510,9 @@ model MCQQuestion {
   // Modules this MCQ is assigned to (many-to-many) — one MCQ may serve
   // modules of different courses at once.
   modules         Module[]       @relation("ModuleMcqQuestions")
+  // Labs this MCQ is assigned to (many-to-many) — mirrors the module pattern.
+  labs            Lab[]          @relation("LabMcqQuestions")
+  userLabMcqData  UserLabMcqData[]
   referenceimg    String?
   codesnippet     String?        @db.Text
   snippetLang     String?
@@ -490,6 +528,15 @@ model MCQQuestion {
 
   // Comma-separated topic tags.
   tags            String?
+
+  // ── Lab-question metadata ──────────────────────────────────────────
+  // Derived from the owning question-group's type: lab groups produce
+  // "lab" MCQs that surface company/frequency/acceptance metadata
+  // (interview-prep style) — mirrors the CodeQuestion columns.
+  questionType    String         @default("practice")
+  company         String?
+  frequency       String?
+  acceptanceRate  Float?
 
   @@index([assessmentsId])
   @@index([questionGroupId])
@@ -541,6 +588,107 @@ model UserCourse {
   @@unique([userId, courseId])
   @@index([userId])
   @@index([courseId])
+}
+
+/**
+ * Lab — a standalone interview-prep container (mirrors Course at a much
+ * smaller scope: no modules/assessments, just a curated question set).
+ *
+ *   status  — "active" | "inactive": inactive labs stay visible in the
+ *             admin panels (with an Inactive badge) but are excluded from
+ *             student-facing flows.
+ *   labType — "code" | "code-mcq": controls whether the MCQ section
+ *             (icon, page, results columns) exists for this lab.
+ */
+model Lab {
+  id              String            @id @default(uuid())
+  title           String
+  // ImageKit CDN URL (or any https image URL) — lab logo on the cards page.
+  logo            String?
+  status          String            @default("active")
+  labType         String            @default("code")
+  createdAt       DateTime          @default(now())
+  userLabs        UserLab[]
+  // Questions attach through implicit many-to-many join tables (same
+  // contract as Module) — connect/disconnect, filter via labs: { some }.
+  codeQuestions   CodeQuestion[]    @relation("LabCodeQuestions")
+  mcqQuestions    MCQQuestion[]     @relation("LabMcqQuestions")
+  userLabCodeData UserLabCodeData[]
+  userLabMcqData  UserLabMcqData[]
+
+  @@index([title])
+}
+
+/**
+ * Lab enrollment — same idempotency contract as UserCourse: one row per
+ * (user, lab), repeated Assign clicks are no-ops via skipDuplicates.
+ */
+model UserLab {
+  id     String  @id @default(uuid())
+  userId String
+  labId  String
+  active Boolean @default(true)
+  user   User    @relation(fields: [userId], references: [id])
+  lab    Lab     @relation(fields: [labId], references: [id])
+
+  @@unique([userId, labId])
+  @@index([userId])
+  @@index([labId])
+}
+
+/**
+ * Per-lab code-question attempt data — intentionally SEPARATE from
+ * UserCodeQuestionData (which is scoped to course modules) so lab results
+ * never mix with course/module practice results for the same question.
+ */
+model UserLabCodeData {
+  id              String       @id @default(uuid())
+  userId          String
+  labId           String
+  questionId      String
+  score           Int
+  compiles        Int
+  errors          Int
+  submissiontype  String
+  tabswitches     Int
+  status          String
+  usercode        String?      @db.Text
+  duration        String?
+  testcase1status String?
+  testcase2status String?
+  testcase3status String?
+  user            User         @relation(fields: [userId], references: [id])
+  lab             Lab          @relation(fields: [labId], references: [id])
+  codeQuestion    CodeQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, labId, questionId])
+  @@index([labId])
+  @@index([userId, labId])
+  @@index([questionId])
+}
+
+/**
+ * Per-lab MCQ attempt data — per-question granularity for labs (course
+ * modules only track MCQ attempts per module, labs track per MCQ).
+ */
+model UserLabMcqData {
+  id             String      @id @default(uuid())
+  userId         String
+  labId          String
+  mcqId          String
+  score          Int
+  errors         Int
+  submissiontype String
+  status         String
+  duration       String?
+  user           User        @relation(fields: [userId], references: [id])
+  lab            Lab         @relation(fields: [labId], references: [id])
+  mcqQuestion    MCQQuestion @relation(fields: [mcqId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, labId, mcqId])
+  @@index([labId])
+  @@index([userId, labId])
+  @@index([mcqId])
 }
 
 model Assessments {

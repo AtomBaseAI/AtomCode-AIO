@@ -63,6 +63,10 @@ const GroupMcqQuestionsPage = async ({
         snippetLang: string | null
         iscodesnippet: boolean
         tags: string | null
+        questionType: string
+        company: string | null
+        frequency: string | null
+        acceptanceRate: number | null
         questionGroup: { title: string } | null
     }): GroupMcqRow => ({
         id: q.id,
@@ -81,6 +85,10 @@ const GroupMcqQuestionsPage = async ({
         snippetLang: q.snippetLang,
         iscodesnippet: q.iscodesnippet,
         tags: q.tags,
+        questionType: group.type === "lab" ? "lab" : "practice",
+        company: q.company,
+        frequency: q.frequency,
+        acceptanceRate: q.acceptanceRate,
         groupTitle: q.questionGroup?.title ?? null,
     })
 
@@ -104,7 +112,7 @@ const GroupMcqQuestionsPage = async ({
                 </div>
                 <div className="flex justify-center items-center gap-x-4">
                     <GroupMcqAddForm
-                        lockedGroup={{ id: group.id, title: group.title }}
+                        lockedGroup={{ id: group.id, title: group.title, type: group.type }}
                         triggerLabel="Create MCQ"
                     />
                     {isSuperAdmin && (
@@ -116,7 +124,11 @@ const GroupMcqQuestionsPage = async ({
                     <BackBtn />
                 </div>
             </div>
-            <GroupMcqDataTable groupId={group.id} data={inGroup} />
+            <GroupMcqDataTable
+                groupId={group.id}
+                groupType={group.type}
+                data={inGroup}
+            />
         </div>
     )
 }

@@ -73,7 +73,7 @@ const GroupQuestionsPage = async ({
                 </div>
                 <div className="flex justify-center items-center gap-x-4">
                     <AddQuestion
-                        lockedGroup={{ id: group.id, title: group.title }}
+                        lockedGroup={{ id: group.id, title: group.title, type: group.type }}
                         triggerLabel="Create Question"
                     />
                     {isSuperAdmin && (

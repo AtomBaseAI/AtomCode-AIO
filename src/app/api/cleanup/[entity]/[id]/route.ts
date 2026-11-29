@@ -24,9 +24,12 @@ import { db } from "@/lib/db";
  *   staff           id = staffId
  *   assessment      id = assessmentId
  *   course-student  id = userId + ?cid=courseId   (student's data in a course)
+ *   student         id = userId
  *   question-group  id = questionGroupId
  *   code-question   id = codeQuestionId
  *   mcq-question    id = mcqQuestionId
+ *   lab             id = labId
+ *   lab-user        id = userId + ?cid=labId      (student's data in a lab)
  *
  * The entity row itself is NEVER removed here — only its dependants.
  */
@@ -54,6 +57,43 @@ async function assessmentIdsOfCourse(tx: PrismaTx, cid: string) {
 /* ------------------------------------------------------------------ */
 /* Counters (GET)                                                      */
 /* ------------------------------------------------------------------ */
+
+async function countLab(lid: string): Promise<CleanupSection[]> {
+    const [enrollments, codeData, mcqData] = await Promise.all([
+        db.userLab.count({ where: { labId: lid } }),
+        db.userLabCodeData.count({ where: { labId: lid } }),
+        db.userLabMcqData.count({ where: { labId: lid } }),
+    ]);
+    return [
+        {
+            key: "userdata",
+            label: "Student lab data",
+            subtitle: "Attempt scores and results recorded inside this lab",
+            count: codeData + mcqData,
+        },
+        {
+            key: "enrollments",
+            label: "Student enrollments",
+            subtitle: "Students currently enrolled in this lab",
+            count: enrollments,
+        },
+    ];
+}
+
+async function countLabUser(uid: string, lid: string): Promise<CleanupSection[]> {
+    const [codeData, mcqData] = await Promise.all([
+        db.userLabCodeData.count({ where: { userId: uid, labId: lid } }),
+        db.userLabMcqData.count({ where: { userId: uid, labId: lid } }),
+    ]);
+    return [
+        {
+            key: "userdata",
+            label: "Lab data for this student",
+            subtitle: "This student's attempt scores and results in the lab",
+            count: codeData + mcqData,
+        },
+    ];
+}
 
 async function countCourse(cid: string): Promise<CleanupSection[]> {
     const [modules, assessments] = await Promise.all([
@@ -513,6 +553,33 @@ async function removeAssessmentSection(tx: PrismaTx, aid: string, section: strin
     return a.count + b.count + c.count;
 }
 
+async function removeLabSection(tx: PrismaTx, lid: string, section: string | null) {
+    const hit = (key: string) => section === null || section === key;
+    let removed = 0;
+
+    if (hit("userdata")) {
+        const [a, b] = await Promise.all([
+            tx.userLabCodeData.deleteMany({ where: { labId: lid } }),
+            tx.userLabMcqData.deleteMany({ where: { labId: lid } }),
+        ]);
+        removed += a.count + b.count;
+    }
+    if (hit("enrollments")) {
+        const r = await tx.userLab.deleteMany({ where: { labId: lid } });
+        removed += r.count;
+    }
+    return removed;
+}
+
+async function removeLabUserSection(tx: PrismaTx, uid: string, lid: string, section: string | null) {
+    if (section !== null && section !== "userdata") return 0;
+    const [a, b] = await Promise.all([
+        tx.userLabCodeData.deleteMany({ where: { userId: uid, labId: lid } }),
+        tx.userLabMcqData.deleteMany({ where: { userId: uid, labId: lid } }),
+    ]);
+    return a.count + b.count;
+}
+
 async function removeCourseStudentSection(tx: PrismaTx, uid: string, cid: string, section: string | null) {
     const mids = await moduleIdsOfCourse(tx, cid);
     const aids = await assessmentIdsOfCourse(tx, cid);
@@ -680,6 +747,11 @@ function resolveEntity(entity: string, id: string, cid: string | null) {
             return { kind: "code-question" as const, qid: id };
         case "mcq-question":
             return { kind: "mcq-question" as const, mcqId: id };
+        case "lab":
+            return { kind: "lab" as const, lid: id };
+        case "lab-user":
+            if (!cid) return { kind: "error" as const, message: "lab-user cleanup requires a ?cid= query parameter." };
+            return { kind: "lab-user" as const, uid: id, lid: cid };
         default:
             return { kind: "error" as const, message: `Unknown cleanup entity "${entity}".` };
     }
@@ -729,6 +801,12 @@ export async function GET(
         case "mcq-question":
             sections = await countMcqQuestion(resolved.mcqId);
             break;
+        case "lab":
+            sections = await countLab(resolved.lid);
+            break;
+        case "lab-user":
+            sections = await countLabUser(resolved.uid, resolved.lid);
+            break;
     }
 
     return NextResponse.json({ entity, id, sections });
@@ -770,6 +848,10 @@ export async function DELETE(
                 return removeCodeQuestionSection(tx, resolved.qid, section);
             case "mcq-question":
                 return removeMcqQuestionSection(tx, resolved.mcqId, section);
+            case "lab":
+                return removeLabSection(tx, resolved.lid, section);
+            case "lab-user":
+                return removeLabUserSection(tx, resolved.uid, resolved.lid, section);
         }
     });
 
@@ -787,6 +869,7 @@ function revalidateCleanupPaths() {
     revalidatePath("/admin/courses");
     revalidatePath("/admin/students");
     revalidatePath("/admin/staffs");
+    revalidatePath("/admin/labs");
     revalidatePath("/staff/courses");
     revalidatePath("/admin/questions-groups", "layout");
 }

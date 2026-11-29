@@ -20,6 +20,7 @@ import {
 import {
     Form,
     FormControl,
+    FormDescription,
     FormField,
     FormItem,
     FormLabel,
@@ -27,12 +28,19 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select"
+import {
     AddQuestionGroupSchema,
 } from "@/schemas/question-group-schema"
 
 interface GroupFormDialogProps {
     mode: "create" | "edit"
-    group?: { id: string; title: string }
+    group?: { id: string; title: string; type: string }
 }
 
 /**
@@ -48,10 +56,22 @@ export function GroupFormDialog({ mode, group }: GroupFormDialogProps) {
 
     const isEdit = mode === "edit" && !!group
 
-    const form = useForm<z.infer<typeof AddQuestionGroupSchema>>({
+    // Restrict the free-form row string to the schema's course/lab union
+    // (falls back to "course" for unexpected values).
+    const groupType: z.infer<typeof AddQuestionGroupSchema>["type"] =
+        group?.type === "lab" ? "lab" : "course"
+
+    // Zod v4 ".default()" makes the schema's input and output types differ:
+    // field values use the INPUT shape ("type" optional), while the submit
+    // handler receives the resolved OUTPUT shape ("type" always present).
+    type GroupFormInput = z.input<typeof AddQuestionGroupSchema>
+    type GroupFormOutput = z.output<typeof AddQuestionGroupSchema>
+
+    const form = useForm<GroupFormInput, any, GroupFormOutput>({
         resolver: zodResolver(AddQuestionGroupSchema),
         defaultValues: {
             title: group?.title ?? "",
+            type: groupType,
         },
     })
 
@@ -61,11 +81,12 @@ export function GroupFormDialog({ mode, group }: GroupFormDialogProps) {
             setError("")
             form.reset({
                 title: group?.title ?? "",
+                type: groupType,
             })
         }
     }
 
-    const handleSubmit = (values: z.infer<typeof AddQuestionGroupSchema>) => {
+    const handleSubmit = (values: GroupFormOutput) => {
         setError("")
         setIsSubmitting(true)
 
@@ -75,6 +96,7 @@ export function GroupFormDialog({ mode, group }: GroupFormDialogProps) {
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({
                       title: values.title,
+                      type: values.type,
                   }),
               })
             : fetch("/api/question-groups", {
@@ -82,6 +104,7 @@ export function GroupFormDialog({ mode, group }: GroupFormDialogProps) {
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({
                       title: values.title,
+                      type: values.type,
                   }),
               })
 
@@ -96,7 +119,7 @@ export function GroupFormDialog({ mode, group }: GroupFormDialogProps) {
                     isEdit ? "Question group updated!" : "Question group created!"
                 )
                 setOpen(false)
-                form.reset({ title: "" })
+                form.reset({ title: "", type: "course" })
                 startTransition(() => router.refresh())
             })
             .catch(() => setError("Network error — please try again."))
@@ -153,6 +176,42 @@ export function GroupFormDialog({ mode, group }: GroupFormDialogProps) {
                                         />
                                     </FormControl>
                                     <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                        <FormField
+                            control={form.control}
+                            name="type"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Type *</FormLabel>
+                                    <Select
+                                        onValueChange={field.onChange}
+                                        defaultValue={field.value}
+                                        disabled={isSubmitting}
+                                    >
+                                        <FormControl>
+                                            <SelectTrigger>
+                                                <SelectValue placeholder="Select a type" />
+                                            </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                            <SelectItem value="course">
+                                                Course
+                                            </SelectItem>
+                                            <SelectItem value="lab">
+                                                Lab
+                                            </SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <FormMessage />
+                                    <FormDescription>
+                                        Course — plain practice question bank.
+                                        Lab — manage companies on the group's
+                                        Topics page; its questions carry
+                                        company, frequency and acceptance-rate
+                                        metadata.
+                                    </FormDescription>
                                 </FormItem>
                             )}
                         />

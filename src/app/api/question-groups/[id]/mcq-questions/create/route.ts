@@ -47,9 +47,51 @@ export async function POST(req: Request, ctx: RouteContext) {
         );
     }
 
-    // zod strips unknown keys, so only MCQ content fields reach the create.
+    // questionType is derived from the group's type — the client cannot
+    // choose it. Lab groups require full lab metadata; course groups never
+    // carry it (explicitly cleared so stale payloads cannot leak in).
+    const questionType = group.type === "lab" ? "lab" : "practice";
+    let company: string | null = null;
+    let frequency: string | null = null;
+    let acceptanceRate: number | null = null;
+
+    if (questionType === "lab") {
+        const trimmedCompany = parsed.data.company?.trim() ?? "";
+        if (!trimmedCompany) {
+            return NextResponse.json(
+                { error: "Company is required for lab questions" },
+                { status: 400 }
+            );
+        }
+        const trimmedFrequency = parsed.data.frequency?.trim() ?? "";
+        if (!trimmedFrequency) {
+            return NextResponse.json(
+                { error: "Frequency is required for lab questions" },
+                { status: 400 }
+            );
+        }
+        if (parsed.data.acceptanceRate == null) {
+            return NextResponse.json(
+                { error: "Acceptance rate is required for lab questions" },
+                { status: 400 }
+            );
+        }
+        company = trimmedCompany;
+        frequency = trimmedFrequency;
+        acceptanceRate = parsed.data.acceptanceRate;
+    }
+
+    // zod strips unknown keys, so only MCQ content fields reach the create;
+    // the derived classification fields are applied on top.
     const created = await db.mCQQuestion.create({
-        data: { ...parsed.data, questionGroupId: id },
+        data: {
+            ...parsed.data,
+            questionGroupId: id,
+            questionType,
+            company,
+            frequency,
+            acceptanceRate,
+        },
     });
 
     return NextResponse.json({

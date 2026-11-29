@@ -16,6 +16,7 @@ export default async function QuestionGroupsPage() {
     const rows = (groups ?? []).map((g) => ({
         id: g.id,
         title: g.title,
+        type: g.type,
         createdAt: g.createdAt.toISOString(),
         hidden: g.hidden,
         questionCount: g._count.questions,

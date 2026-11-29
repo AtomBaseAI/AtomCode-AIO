@@ -48,3 +48,22 @@ export const TopicImportItemSchema = z.object({
 });
 
 export type TopicImportItem = z.infer<typeof TopicImportItemSchema>;
+
+// ── Company registry (lab-type question groups) ─────────────────────────
+
+export const CompanyCreateSchema = z.object({
+    name: z
+        .string()
+        .trim()
+        .min(1, { message: "Company name is required" })
+        .max(80, { message: "Company name is too long (max 80)" }),
+});
+
+export const CompanyRenameSchema = z.object({
+    companyId: z.string().min(1, { message: "Company is required" }),
+    name: z
+        .string()
+        .trim()
+        .min(1, { message: "Company name is required" })
+        .max(80, { message: "Company name is too long (max 80)" }),
+});

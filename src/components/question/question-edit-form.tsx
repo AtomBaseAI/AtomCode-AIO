@@ -16,6 +16,7 @@ import * as z from "zod"
 import {
     Form,
     FormControl,
+    FormDescription,
     FormField,
     FormItem,
     FormLabel,
@@ -35,6 +36,8 @@ import { FormSuccess } from "@/components/auth/form-success"
 import { QuestionUpdateSchema } from "@/schemas/question-schema"
 import { Textarea } from "@/components/ui/textarea"
 import { updatequestion } from "@/actions/question"
+import { CompanySelect } from "@/components/question/company-select"
+import ImagePickerField from "@/components/shared/image-picker-field"
 import CodeEditorField from "@/components/code/code-editor-field"
 import {
     QuestionDialogShell,
@@ -49,6 +52,10 @@ import { Label } from "@/components/ui/label"
 interface EditQuestionFormProps {
     question: z.infer<typeof QuestionUpdateSchema>
     groups?: { id: string; title: string }[]
+    /** Owning group's type ("course" | "lab") — derives the question type. */
+    groupType?: string
+    /** Company registry of the owning (lab) group. */
+    companies?: { id: string; name: string }[]
     /** Custom trigger element (defaults to the pencil "Edit" button). */
     trigger?: ReactNode
     /** Controlled open state — when provided the dialog is fully
@@ -74,7 +81,13 @@ const EditQuestionForm = ({
     trigger,
     open: controlledOpen,
     onOpenChange,
+    groupType,
+    companies,
 }: EditQuestionFormProps) => {
+
+    // The question type is DERIVED from the owning group's type —
+    // course group → practice question, lab group → lab question.
+    const initialGroupType = groupType ?? (question.questionType === "lab" ? "lab" : "course")
 
     const form = useForm<z.infer<typeof QuestionUpdateSchema>>({
         resolver: zodResolver(QuestionUpdateSchema) as unknown as Resolver<
@@ -95,7 +108,7 @@ const EditQuestionForm = ({
             output2: question.output2,
             output3: question.output3,
             sourcecode: question.sourcecode,
-            referenceimg: question.referenceimg || undefined,
+            referenceimg: question.referenceimg || '',
             maxscore: question.maxscore,
             difficulty: question.difficulty,
             lang: question.lang,
@@ -105,7 +118,8 @@ const EditQuestionForm = ({
             blacklist: question.blacklist,
             whitelist: question.whitelist,
             questionGroupId: question.questionGroupId || '',
-            questionType: question.questionType || 'practice',
+            // Type is DERIVED from the owning group — never chosen manually.
+            questionType: initialGroupType === "lab" ? "lab" : "practice",
             company: question.company || '',
             frequency: question.frequency || '',
             acceptanceRate: question.acceptanceRate ?? undefined,
@@ -115,7 +129,13 @@ const EditQuestionForm = ({
     })
     const { reset } = form;
     const selectedLang = form.watch("lang");
-    const questionType = form.watch("questionType");
+    // Active group type / company registry — follows the selected question
+    // group and drives the lab-metadata block below.
+    const [activeGroupType, setActiveGroupType] = useState(initialGroupType)
+    const [activeCompanies, setActiveCompanies] = useState<
+        { id: string; name: string }[]
+    >(companies ?? [])
+    const isLabGroup = activeGroupType === "lab"
     // SQL header code panel — show/hide toggle; auto-open when the question
     // already carries setup code.
     const [showHeaderCode, setShowHeaderCode] = useState(
@@ -190,7 +210,7 @@ const EditQuestionForm = ({
             output2: question.output2,
             output3: question.output3,
             sourcecode: question.sourcecode,
-            referenceimg: question.referenceimg || undefined,
+            referenceimg: question.referenceimg || '',
             maxscore: question.maxscore,
             difficulty: question.difficulty,
             lang: question.lang,
@@ -200,7 +220,7 @@ const EditQuestionForm = ({
             blacklist: question.blacklist,
             whitelist: question.whitelist,
             questionGroupId: question.questionGroupId || '',
-            questionType: question.questionType || 'practice',
+            questionType: initialGroupType === "lab" ? "lab" : "practice",
             company: question.company || '',
             frequency: question.frequency || '',
             acceptanceRate: question.acceptanceRate ?? undefined,
@@ -210,6 +230,44 @@ const EditQuestionForm = ({
         setMarkTested(false);
         setShowHeaderCode(Boolean(question.headerCode));
     }, [question, reset]);
+
+    // Track the owning group: when the question is moved to another group
+    // via the group select, fetch that group's type + company registry;
+    // when the selection is back on the original group, re-sync with the
+    // props (also covers the dialog reset above).
+    const watchedGroupId = form.watch("questionGroupId")
+    useEffect(() => {
+        if (!watchedGroupId) return
+        if (watchedGroupId === question.questionGroupId) {
+            setActiveGroupType(
+                groupType ?? (question.questionType === "lab" ? "lab" : "course")
+            )
+            setActiveCompanies(companies ?? [])
+            return
+        }
+        let cancelled = false
+        fetch(`/api/question-groups/${watchedGroupId}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (cancelled || !data) return
+                setActiveGroupType(data.group?.type ?? "course")
+                setActiveCompanies(data.group?.companies ?? [])
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setActiveGroupType("course")
+                    setActiveCompanies([])
+                }
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [watchedGroupId, question.questionGroupId, question.questionType, groupType, companies])
+
+    // The (hidden) questionType value always mirrors the derived group type.
+    useEffect(() => {
+        form.setValue("questionType", isLabGroup ? "lab" : "practice")
+    }, [isLabGroup, form])
     const [internalOpen, setInternalOpen] = useState(false)
     const isControlled = controlledOpen !== undefined
     const open = isControlled ? controlledOpen : internalOpen
@@ -221,6 +279,8 @@ const EditQuestionForm = ({
         }
     }
     const [isLoading, startTransition] = useTransition()
+    // Live title — used for a descriptive, searchable ImageKit file name.
+    const watchedTitle = form.watch("title")
     const [error, setError] = useState<string | undefined>("")
     const [success, setSuccess] = useState<string | undefined>("")
     const handleSubmit = (values: z.infer<typeof QuestionUpdateSchema>) => {
@@ -228,9 +288,14 @@ const EditQuestionForm = ({
         setSuccess("")
         // Group is required — the value is a real group id (no "none"
         // sentinel anymore).
+        // Force the derived type; course groups never carry lab metadata.
         const payload = {
             ...values,
             questionGroupId: values.questionGroupId,
+            questionType: (isLabGroup ? "lab" : "practice") as "lab" | "practice",
+            ...(isLabGroup
+                ? {}
+                : { company: null, frequency: null, acceptanceRate: null }),
             markTested,
         }
         startTransition(() => {
@@ -397,31 +462,6 @@ const EditQuestionForm = ({
                                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                         <FormField
                                             control={form.control}
-                                            name="questionType"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Question Type</FormLabel>
-                                                    <Select
-                                                        onValueChange={field.onChange}
-                                                        value={field.value ?? "practice"}
-                                                        disabled={isLoading}
-                                                    >
-                                                        <FormControl>
-                                                            <SelectTrigger className="w-full">
-                                                                <SelectValue placeholder="Select type" />
-                                                            </SelectTrigger>
-                                                        </FormControl>
-                                                        <SelectContent>
-                                                            <SelectItem value="practice">Practice Question</SelectItem>
-                                                            <SelectItem value="lab">Lab Question</SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                        <FormField
-                                            control={form.control}
                                             name="difficulty"
                                             render={({ field }) => (
                                                 <FormItem>
@@ -474,17 +514,33 @@ const EditQuestionForm = ({
                                             name="referenceimg"
                                             render={({ field }) => (
                                                 <FormItem>
-                                                    <FormLabel>Reference Image URL</FormLabel>
+                                                    <FormLabel>Reference Image</FormLabel>
                                                     <FormControl>
-                                                        <Input
-                                                            {...field}
+                                                        <ImagePickerField
+                                                            value={field.value ?? ""}
+                                                            onChange={(url) =>
+                                                                form.setValue(
+                                                                    "referenceimg",
+                                                                    url,
+                                                                    { shouldValidate: true }
+                                                                )
+                                                            }
                                                             disabled={isLoading}
-                                                            placeholder="(optional)"
-                                                            type="text"
-                                                            autoComplete='false'
+                                                            category="code-questions"
+                                                            label={
+                                                                watchedTitle ||
+                                                                undefined
+                                                            }
+                                                            groupId={question.questionGroupId}
+                                                            entityId={question.id}
+                                                            ariaLabel="Reference image"
                                                         />
                                                     </FormControl>
                                                     <FormMessage />
+                                                    <FormDescription>
+                                                        Optional diagram — upload to
+                                                        ImageKit or paste a URL.
+                                                    </FormDescription>
                                                 </FormItem>
                                             )}
                                         />
@@ -509,8 +565,8 @@ const EditQuestionForm = ({
                                             )}
                                         />
                                     </div>
-                                    {/* Lab-question metadata — only for questionType "lab" */}
-                                    {questionType === "lab" && (
+                                    {/* Lab-question metadata — only when the owning group is a lab group */}
+                                    {isLabGroup && (
                                         <div className="grid gap-4 rounded-lg border border-dashed border-purple-400/50 bg-purple-500/5 p-4 sm:grid-cols-3">
                                             <FormField
                                                 control={form.control}
@@ -519,13 +575,13 @@ const EditQuestionForm = ({
                                                     <FormItem>
                                                         <FormLabel>Company Name</FormLabel>
                                                         <FormControl>
-                                                            <Input
-                                                                {...field}
+                                                            <CompanySelect
+                                                                companies={activeCompanies}
                                                                 value={field.value ?? ""}
+                                                                onChange={(name) =>
+                                                                    form.setValue("company", name, { shouldValidate: true })
+                                                                }
                                                                 disabled={isLoading}
-                                                                placeholder="e.g. Amazon"
-                                                                type="text"
-                                                                autoComplete='false'
                                                             />
                                                         </FormControl>
                                                         <FormMessage />

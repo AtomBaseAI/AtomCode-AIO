@@ -70,14 +70,27 @@ export async function POST(req: Request, ctx: RouteContext) {
     const errors: ImportIssue[] = [];
     let created = 0;
 
+    // questionType comes from the owning group — lab groups produce lab
+    // MCQs and keep their metadata; course groups never carry lab metadata.
+    const questionType = group.type === "lab" ? "lab" : "practice";
+
     // Validate every item first (pure CPU), then insert in parallel chunks.
     const validItems: {
         index: number;
         title: string;
-        data: z.infer<typeof GroupMcqSchema>;
+        data: z.infer<typeof GroupMcqSchema> & { questionType: string };
     }[] = [];
     for (let i = 0; i < raw.length; i++) {
         const item = normalizeMcqImportRow(raw[i]);
+        // Hand-edited files may carry an empty-string acceptance rate —
+        // normalize to null so z.coerce.number() does not turn "" into 0.
+        if (
+            item &&
+            typeof item === "object" &&
+            (item as Record<string, unknown>).acceptanceRate === ""
+        ) {
+            (item as Record<string, unknown>).acceptanceRate = null;
+        }
         const title =
             typeof (item as { title?: unknown })?.title === "string" &&
             (item as { title: string }).title.trim() !== ""
@@ -93,11 +106,31 @@ export async function POST(req: Request, ctx: RouteContext) {
             });
             continue;
         }
-        validItems.push({ index: i + 1, title, data: parsed.data });
+        validItems.push({
+            index: i + 1,
+            title,
+            data: {
+                ...parsed.data,
+                questionType,
+                company:
+                    questionType === "lab"
+                        ? (parsed.data.company?.trim() || null)
+                        : null,
+                frequency:
+                    questionType === "lab"
+                        ? (parsed.data.frequency?.trim() || null)
+                        : null,
+                acceptanceRate:
+                    questionType === "lab"
+                        ? (parsed.data.acceptanceRate ?? null)
+                        : null,
+            },
+        });
     }
 
     // zod strips unknown keys (id, moduleId, assessmentsId, …), so only
-    // portable content fields reach the create call.
+    // portable content fields plus the derived classification fields reach
+    // the create call.
     for (let c = 0; c < validItems.length; c += GROUP_IMPORT_CHUNK_SIZE) {
         const chunk = validItems.slice(c, c + GROUP_IMPORT_CHUNK_SIZE);
         const results = await Promise.allSettled(

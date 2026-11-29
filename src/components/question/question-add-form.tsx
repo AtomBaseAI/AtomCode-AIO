@@ -12,6 +12,7 @@ import * as z from "zod"
 import {
     Form,
     FormControl,
+    FormDescription,
     FormField,
     FormItem,
     FormLabel,
@@ -32,6 +33,7 @@ import { AddQuestionSchema } from "@/schemas/question-schema"
 import { Textarea } from "@/components/ui/textarea"
 import { addquestion } from "@/actions/question"
 import { toast } from "sonner"
+import ImagePickerField from "@/components/shared/image-picker-field"
 import { LanguageVersionSelect } from "@/components/code/language-version-select";
 import CodeEditorField from "@/components/code/code-editor-field";
 import {
@@ -47,12 +49,14 @@ import {
 import { judgeRunTestCases } from "@/lib/judge";
 import {
     TopicCombobox,
+    useGroupCompanies,
     useGroupTopics,
 } from "@/components/question/topic-select";
+import { CompanySelect } from "@/components/question/company-select";
 interface AddQuestionProps {
     groups?: { id: string; title: string }[]
     /** When set, the question is created inside this group and the group select is locked. */
-    lockedGroup?: { id: string; title: string }
+    lockedGroup?: { id: string; title: string; type: string }
     triggerLabel?: string
 }
 
@@ -97,7 +101,8 @@ const AddQuestion = ({ groups = [], lockedGroup, triggerLabel = "Add Question" }
             blacklist: '',
             whitelist: '',
             questionGroupId: lockedGroup?.id ?? '',
-            questionType: 'practice',
+            // Type is DERIVED from the owning group — never chosen manually.
+            questionType: lockedGroup?.type === "lab" ? "lab" : "practice",
             company: '',
             frequency: '',
             acceptanceRate: undefined,
@@ -114,13 +119,17 @@ const AddQuestion = ({ groups = [], lockedGroup, triggerLabel = "Add Question" }
     });
     const [open, setOpen] = useState(false)
     const [isLoading, startTransition] = useTransition()
+    // Live title — used for a descriptive, searchable ImageKit file name.
+    const watchedTitle = form.watch("title")
     const [error, setError] = useState<string | undefined>("")
     const [success, setSuccess] = useState<string | undefined>("")
     const [hidesubmit, setHideSubmit] = useState(true)
     const [testProcess, setTestProcess] = useState(false)
     const [runVersionProfileId, setRunVersionProfileId] = useState<string | undefined>(undefined)
     const selectedLang = form.watch("lang")
-    const questionType = form.watch("questionType")
+    // The question type is DERIVED from the owning group's type —
+    // course group → practice question, lab group → lab question.
+    const isLabGroup = lockedGroup?.type === "lab"
     // SQL header code panel — collapsed by default, toggled by the author
     // (show/hide per the spec).
     const [showHeaderCode, setShowHeaderCode] = useState(false)
@@ -129,6 +138,8 @@ const AddQuestion = ({ groups = [], lockedGroup, triggerLabel = "Add Question" }
     // (default "general" is always offered).
     const groupId = lockedGroup?.id ?? null
     const { topics: groupTopics, loading: topicsLoading } = useGroupTopics(groupId)
+    // Company registry of the owning (lab) group — drives the company select.
+    const { companies, loading: companiesLoading } = useGroupCompanies(lockedGroup?.id)
     const watchedTopic = form.watch("topic")
     const watchedSubtopic = form.watch("subtopic")
 
@@ -171,9 +182,15 @@ const AddQuestion = ({ groups = [], lockedGroup, triggerLabel = "Add Question" }
         // The group is REQUIRED (every question lives in a group bank):
         // locked pages always send their own group; the standalone dialog
         // sends the selected one (validation blocks empty).
+        // Force the derived type; course groups never carry lab metadata.
+        const questionType: "lab" | "practice" = isLabGroup ? "lab" : "practice"
         const payload = {
             ...values,
             questionGroupId: lockedGroup ? lockedGroup.id : values.questionGroupId,
+            questionType,
+            ...(isLabGroup
+                ? {}
+                : { company: undefined, frequency: undefined, acceptanceRate: undefined }),
         }
         startTransition(() => {
             addquestion(payload)
@@ -440,34 +457,6 @@ const AddQuestion = ({ groups = [], lockedGroup, triggerLabel = "Add Question" }
                                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                         <FormField
                                             control={form.control}
-                                            name="questionType"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Question Type</FormLabel>
-                                                    <Select
-                                                        onValueChange={(v) => {
-                                                            field.onChange(v);
-                                                            if (v === "lab") setShowHeaderCode(false);
-                                                        }}
-                                                        value={field.value ?? "practice"}
-                                                        disabled={isLoading}
-                                                    >
-                                                        <FormControl>
-                                                            <SelectTrigger className="w-full">
-                                                                <SelectValue placeholder="Select type" />
-                                                            </SelectTrigger>
-                                                        </FormControl>
-                                                        <SelectContent>
-                                                            <SelectItem value="practice">Practice Question</SelectItem>
-                                                            <SelectItem value="lab">Lab Question</SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                        <FormField
-                                            control={form.control}
                                             name="difficulty"
                                             render={({ field }) => (
                                                 <FormItem>
@@ -520,17 +509,33 @@ const AddQuestion = ({ groups = [], lockedGroup, triggerLabel = "Add Question" }
                                             name="referenceimg"
                                             render={({ field }) => (
                                                 <FormItem>
-                                                    <FormLabel>Reference Image URL</FormLabel>
+                                                    <FormLabel>Reference Image</FormLabel>
                                                     <FormControl>
-                                                        <Input
-                                                            {...field}
+                                                        <ImagePickerField
+                                                            value={field.value ?? ""}
+                                                            onChange={(url) =>
+                                                                form.setValue(
+                                                                    "referenceimg",
+                                                                    url,
+                                                                    { shouldValidate: true }
+                                                                )
+                                                            }
                                                             disabled={isLoading}
-                                                            placeholder="(optional)"
-                                                            type="text"
-                                                            autoComplete='false'
+                                                            category="code-questions"
+                                                            label={
+                                                                watchedTitle ||
+                                                                lockedGroup?.title ||
+                                                                undefined
+                                                            }
+                                                            groupId={lockedGroup?.id ?? form.getValues("questionGroupId")}
+                                                            ariaLabel="Reference image"
                                                         />
                                                     </FormControl>
                                                     <FormMessage />
+                                                    <FormDescription>
+                                                        Optional diagram — upload to
+                                                        ImageKit or paste a URL.
+                                                    </FormDescription>
                                                 </FormItem>
                                             )}
                                         />
@@ -554,22 +559,24 @@ const AddQuestion = ({ groups = [], lockedGroup, triggerLabel = "Add Question" }
                                             )}
                                         />
                                     </div>
-                                    {/* Lab-question metadata — only for questionType "lab" */}
-                                    {questionType === "lab" && (
+                                    {/* Lab-question metadata — only when the owning group is a lab group */}
+                                    {isLabGroup && (
                                         <div className="grid gap-4 rounded-lg border border-dashed border-purple-400/50 bg-purple-500/5 p-4 sm:grid-cols-3">
                                             <FormField
                                                 control={form.control}
                                                 name="company"
                                                 render={({ field }) => (
                                                     <FormItem>
-                                                        <FormLabel>Company Name</FormLabel>
+                                                        <FormLabel>Company</FormLabel>
                                                         <FormControl>
-                                                            <Input
-                                                                {...field}
+                                                            <CompanySelect
+                                                                companies={companies}
+                                                                value={field.value ?? ""}
+                                                                onChange={(name) =>
+                                                                    form.setValue("company", name, { shouldValidate: true })
+                                                                }
                                                                 disabled={isLoading}
-                                                                placeholder="e.g. Amazon"
-                                                                type="text"
-                                                                autoComplete='false'
+                                                                loading={companiesLoading}
                                                             />
                                                         </FormControl>
                                                         <FormMessage />

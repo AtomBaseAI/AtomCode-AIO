@@ -172,8 +172,6 @@ export const columns: ColumnDef<AssessmentTableType>[] = [
         aid: aid,
         cid: cid
       }
-      const qn: number = row.getValue("codecount")
-      const mcqn: number = row.getValue("mcqcount")
 
       if (!aid) {
         return null
@@ -185,7 +183,11 @@ export const columns: ColumnDef<AssessmentTableType>[] = [
             <ACODEView adata={adata} />
             <AMCQView adata={adata} />
             <AEdit assessment={row.original} />
-            {qn <= 0 && mcqn <= 0 && <DeleteAssessment aid={aid} />}
+            {/* Smart delete — always available: the dialog lists the
+                assessment's dependent attempt data (SmartDeleteCleanup)
+                and the delete action cascades whatever is left in one
+                transaction. Attached questions survive and simply detach. */}
+            <DeleteAssessment aid={aid} />
           </span>
         </div>
       )

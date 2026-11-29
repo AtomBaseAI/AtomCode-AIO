@@ -65,6 +65,39 @@ export function useGroupTopics(groupId?: string | null) {
     return { topics, loading }
 }
 
+/**
+ * Fetch a group's company registry (lab-type groups) for the question
+ * form company pickers. Falls back to an empty list.
+ */
+export function useGroupCompanies(groupId?: string | null) {
+    const [companies, setCompanies] = React.useState<
+        { id: string; name: string }[]
+    >([])
+    const [loadedFor, setLoadedFor] = React.useState<string | null>(null)
+
+    React.useEffect(() => {
+        if (!groupId) return
+        let cancelled = false
+        fetch(`/api/question-groups/${groupId}/companies`)
+            .then((res) => (res.ok ? res.json() : { companies: [] }))
+            .then((data) => {
+                if (!cancelled) {
+                    setCompanies(data.companies ?? [])
+                    setLoadedFor(groupId)
+                }
+            })
+            .catch(() => {
+                if (!cancelled) setLoadedFor(groupId)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [groupId])
+
+    const loading = groupId != null && loadedFor !== groupId
+    return { companies, loading }
+}
+
 interface TopicComboboxProps {
     /** Option names, in display order. */
     options: string[]

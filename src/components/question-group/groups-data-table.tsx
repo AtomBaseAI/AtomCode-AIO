@@ -4,7 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { ColumnDef } from "@tanstack/react-table"
 import { Cross2Icon } from "@radix-ui/react-icons"
-import { Code2, ListTree, Puzzle } from "lucide-react"
+import { BookOpen, Code2, FlaskConical, ListTree, Puzzle } from "lucide-react"
 
 import {
     ColumnFiltersState,
@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
+import { DataTableFacetedFilter } from "@/components/data-tables/data-table-faceted-filter"
 import {
     Table,
     TableBody,
@@ -65,6 +66,46 @@ export const getGroupColumns = (
                         </span>
                     )}
                 </span>
+            )
+        },
+    },
+    {
+        accessorKey: "type",
+        header: ({ column }) => (
+            <DataTableColumnHeader column={column} name="Type" />
+        ),
+        // Array-aware filter fn — the Type faceted filter passes an array
+        // of selected types (course/lab) as the filter value.
+        filterFn: (row, id, value) =>
+            value.includes(row.getValue(id)),
+        cell: ({ row }) => {
+            const type: string = row.getValue("type")
+            if (type === "course") {
+                return (
+                    <Badge
+                        variant="outline"
+                        className="gap-1.5 border-primary/30 bg-primary/10 text-primary"
+                    >
+                        <BookOpen className="size-3.5" />
+                        Course
+                    </Badge>
+                )
+            }
+            if (type === "lab") {
+                return (
+                    <Badge
+                        variant="outline"
+                        className="gap-1.5 border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                    >
+                        <FlaskConical className="size-3.5" />
+                        Lab
+                    </Badge>
+                )
+            }
+            return (
+                <Badge variant="outline" className="gap-1.5">
+                    {type}
+                </Badge>
             )
         },
     },
@@ -223,6 +264,7 @@ export const getGroupColumns = (
                             group={{
                                 id: group.id,
                                 title: group.title,
+                                type: group.type,
                             }}
                         />
                         <GroupDeleteDialog
@@ -236,6 +278,12 @@ export const getGroupColumns = (
         },
         enableSorting: false,
     },
+]
+
+/** Faceted options for the Type (course/lab) filter next to the search input. */
+const typeOptions = [
+    { label: "Course", value: "course", icon: BookOpen },
+    { label: "Lab", value: "lab", icon: FlaskConical },
 ]
 
 interface GroupsDataTableProps {
@@ -305,6 +353,13 @@ export function GroupsDataTable({ data, canExport = false, canToggleHidden = fal
                         }
                         className="h-8 w-[150px] lg:w-[250px]"
                     />
+                    {table.getColumn("type") && (
+                        <DataTableFacetedFilter
+                            column={table.getColumn("type")}
+                            title="Type"
+                            options={typeOptions}
+                        />
+                    )}
                     {isFiltered && (
                         <Button
                             variant="ghost"

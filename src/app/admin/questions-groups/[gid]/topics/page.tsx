@@ -3,7 +3,12 @@ import { ArrowLeft } from "lucide-react"
 
 import { auth } from "@/auth"
 import { Button } from "@/components/ui/button"
-import { getQuestionGroupById, getTopicsForGroup, getTopicQuestionCounts } from "@/data/question-groups"
+import {
+    getCompaniesForGroup,
+    getQuestionGroupById,
+    getTopicsForGroup,
+    getTopicQuestionCounts,
+} from "@/data/question-groups"
 import { TopicsView, type TopicViewData } from "@/components/question-group/topics-view"
 import { TopicsImportExportMenu } from "@/components/question-group/topics-import-export-menu"
 import BackBtn from "@/components/backbtn"
@@ -111,6 +116,10 @@ const GroupTopicsPage = async ({
     const totalTopics = topics.length
     const totalSubs = topics.reduce((acc, t) => acc + t.subtopics.length, 0)
 
+    // Company registry for lab groups (course groups resolve to an empty
+    // list and render no companies UI at all).
+    const companies = (await getCompaniesForGroup(gid)) ?? []
+
     return (
         <div className="flex h-full flex-1 flex-col space-y-2 p-4 md:p-8 w-full">
             <TopbarBreadcrumb
@@ -122,12 +131,19 @@ const GroupTopicsPage = async ({
             <div className="flex flex-wrap items-center justify-between gap-2 space-y-2">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <p className="text-xl font-semibold tracking-tight text-muted-foreground">
-                        Topics
+                        {group.type === "lab" ? "Topics & Companies" : "Topics"}
                     </p>
                     <p className="text-sm text-muted-foreground">
                         {totalTopics} topic{totalTopics === 1 ? "" : "s"} ·{" "}
-                        {totalSubs} sub topic{totalSubs === 1 ? "" : "s"} in
-                        this group
+                        {totalSubs} sub topic{totalSubs === 1 ? "" : "s"}
+                        {group.type === "lab" && (
+                            <>
+                                {" · "}
+                                {companies.length} compan
+                                {companies.length === 1 ? "y" : "ies"}
+                            </>
+                        )}{" "}
+                        in this group
                     </p>
                 </div>
                 <div className="flex justify-center items-center gap-x-4">
@@ -144,6 +160,8 @@ const GroupTopicsPage = async ({
                 groupId={group.id}
                 groupTitle={group.title}
                 topics={topics}
+                groupType={group.type}
+                companies={companies}
             />
         </div>
     )

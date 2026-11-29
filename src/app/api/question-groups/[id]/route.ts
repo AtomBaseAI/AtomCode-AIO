@@ -21,30 +21,40 @@ type RouteContext = { params: Promise<{ id: string }> };
 
 /**
  * GET /api/question-groups/[id] — a single group with its questions.
+ * The payload also carries the group type + company registry so the
+ * question edit dialogs can re-derive lab metadata when the author
+ * switches the owning group.
  */
 export async function GET(_req: Request, ctx: RouteContext) {
     const guard = await requireAdminApi();
     if (!guard.ok) return guard.response;
 
     const { id } = await ctx.params;
-    const group = await db.questionGroup.findUnique({
-        where: { id },
-        include: {
-            questions: {
-                orderBy: { title: "asc" },
-                include: { questionGroup: { select: { id: true } } },
+    const [group, companies] = await Promise.all([
+        db.questionGroup.findUnique({
+            where: { id },
+            include: {
+                questions: {
+                    orderBy: { title: "asc" },
+                    include: { questionGroup: { select: { id: true } } },
+                },
             },
-        },
-    });
+        }),
+        db.company.findMany({
+            where: { groupId: id },
+            orderBy: { name: "asc" },
+            select: { id: true, name: true },
+        }),
+    ]);
     if (!group) {
         return NextResponse.json({ error: "Group not found" }, { status: 404 });
     }
-    return NextResponse.json({ group });
+    return NextResponse.json({ group: { ...group, companies } });
 }
 
 /**
- * PATCH /api/question-groups/[id] — rename a group.
- * Body: { title }
+ * PATCH /api/question-groups/[id] — update a group's title / type.
+ * Body: { title, type: "course" | "lab" }
  */
 export async function PATCH(req: Request, ctx: RouteContext) {
     const guard = await requireAdminApi();
@@ -80,6 +90,7 @@ export async function PATCH(req: Request, ctx: RouteContext) {
         where: { id },
         data: {
             title,
+            type: parsed.data.type,
         },
     });
 

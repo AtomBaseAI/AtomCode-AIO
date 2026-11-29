@@ -41,6 +41,13 @@ export const GroupMcqSchema = z.object({
     subtopic: z.string().optional().nullable(),
     /** Comma-separated topic tags. */
     tags: z.string().optional().nullable(),
+    // ── Lab-question metadata (question groups of type "lab") ──────────
+    // Filled by the create/edit forms when the owning group is a lab
+    // group; the API derives questionType from the group and clears these
+    // fields for course groups.
+    company: z.string().optional().nullable(),
+    frequency: z.string().optional().nullable(),
+    acceptanceRate: z.number().min(0).max(100).nullable().optional(),
 });
 
 export const GroupMcqUpdateSchema = GroupMcqSchema.extend({
@@ -68,4 +75,9 @@ export type GroupMcqRow = {
     snippetLang: string | null;
     tags: string | null;
     groupTitle: string | null;
+    /** "practice" | "lab" — derived from the owning group's type. */
+    questionType?: string;
+    company?: string | null;
+    frequency?: string | null;
+    acceptanceRate?: number | null;
 };

@@ -167,7 +167,8 @@ const DeleteMcqButton = ({
 
 /** Columns for the MCQs that live inside a question group. */
 export const getGroupMcqColumns = (
-    groupId: string
+    groupId: string,
+    groupType: string = "course"
 ): ColumnDef<GroupMcqRow>[] => [
     {
         accessorKey: "title",
@@ -284,7 +285,7 @@ export const getGroupMcqColumns = (
                 <div className="flex items-center">
                     <span className="flex gap-2">
                         <GroupMcqPreview mcq={mcq} />
-                        <GroupMcqEditForm groupId={groupId} mcq={mcq} />
+                        <GroupMcqEditForm groupId={groupId} groupType={groupType} mcq={mcq} />
                         <DeleteMcqButton
                             groupId={groupId}
                             mcqId={mcq.id}
@@ -300,6 +301,8 @@ export const getGroupMcqColumns = (
 
 interface GroupMcqDataTableProps {
     groupId: string
+    /** "course" | "lab" — lab groups surface lab metadata in the edit dialog. */
+    groupType?: string
     data: GroupMcqRow[]
 }
 
@@ -309,7 +312,11 @@ interface GroupMcqDataTableProps {
  * pattern used across the admin app (faceted filters, view options,
  * sortable headers, pagination).
  */
-export function GroupMcqDataTable({ groupId, data }: GroupMcqDataTableProps) {
+export function GroupMcqDataTable({
+    groupId,
+    groupType = "course",
+    data,
+}: GroupMcqDataTableProps) {
     const [sorting, setSorting] = React.useState<SortingState>([])
     const [columnVisibility, setColumnVisibility] =
         React.useState<VisibilityState>({})
@@ -318,8 +325,8 @@ export function GroupMcqDataTable({ groupId, data }: GroupMcqDataTableProps) {
     const [rowSelection, setRowSelection] = React.useState({})
 
     const columns = React.useMemo(
-        () => getGroupMcqColumns(groupId),
-        [groupId]
+        () => getGroupMcqColumns(groupId, groupType),
+        [groupId, groupType]
     )
 
     const allColumns = React.useMemo<ColumnDef<GroupMcqRow>[]>(

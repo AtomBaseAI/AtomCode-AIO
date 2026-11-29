@@ -72,6 +72,11 @@ const QEdit = ({ qid }: { qid: string }) => {
             {question && (
                 <EditQuestionForm
                     question={question}
+                    // Extra fields returned by GET /api/questions/[qid] —
+                    // owning group type + company registry drive the
+                    // derived question type in the edit dialog.
+                    groupType={(question as { groupType?: string }).groupType}
+                    companies={(question as { companies?: { id: string; name: string }[] }).companies}
                     groups={groups}
                     open={open}
                     onOpenChange={(next) => {

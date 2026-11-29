@@ -39,6 +39,12 @@
 | GET | `/api/questions/[qid]` | Admin | One code question in `QuestionUpdateSchema` shape (edit popup) |
 | POST | `/api/questions/test` | Admin | Lambda-judge verifier. Body `{ ids: string[] }` (≤ 100, concurrency 8); runs 2 sample + 3 hidden cases via `lambdaJudgeMultiRun` (`src/lib/lambda-judge-server.ts`); persists `testStatus/testResults/testedAt`; returns `{ id, status: "passed"\|"failed", results: boolean[5], testedAt, error? }`; per-question failures are returned, never thrown |
 
+## Image uploads (ImageKit)
+
+| Method | Path | Auth | Purpose / Notes |
+|---|---|---|---|
+| POST | `/api/uploads/image` | Admin | multipart/form-data: `file` (jpeg/png/webp/gif, ≤ 5 MB), `category` (`question-groups`\|`code-questions`), optional `label`/`groupId`/`entityId`. Server-side upload to ImageKit (`src/lib/imagekit.ts`, private-key Basic auth — key never reaches the client). Returns `{ url, fileId, name, filePath, folder, tags }`. Storage layout: `/atomcode/question-groups/<yyyy-mm>/group_<label>_<stamp>.<ext>` and `/atomcode/code-questions/<groupId|unfiled>/codeq_<label>_<stamp>.<ext>`; tags: `atomcode`, category, `month:<yyyy-mm>`, `group:<id>`, `question:<id>` — searchable in the ImageKit media library. Consumed by the shared `ImagePickerField` (`src/components/shared/image-picker-field.tsx`) in the question-group add/edit dialog and the code-question add/edit forms (`referenceimg`), both of which also accept a pasted direct image URL. Env: `IMAGEKIT_PRIVATE_KEY`, `NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT`. |
+
 ## Imports / exports / admin data
 
 | Method | Path | Auth | Purpose / Notes |

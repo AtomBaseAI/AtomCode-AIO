@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea"
 import {
     Form,
     FormControl,
+    FormDescription,
     FormField,
     FormItem,
     FormLabel,
@@ -49,12 +50,15 @@ import {
 import { GroupMcqSchema } from "@/schemas/group-mcq-schema"
 import {
     TopicCombobox,
+    useGroupCompanies,
     useGroupTopics,
 } from "@/components/question/topic-select"
+import { CompanySelect } from "@/components/question/company-select"
+import { ImagePickerField } from "@/components/shared/image-picker-field"
 
 interface GroupMcqAddFormProps {
     /** The group this dialog creates MCQs inside (locked — not selectable). */
-    lockedGroup: { id: string; title: string }
+    lockedGroup: { id: string; title: string; type: string }
     triggerLabel?: string
 }
 
@@ -69,6 +73,10 @@ export const GroupMcqAddForm = ({
     const [success, setSuccess] = useState<string | undefined>("")
 
     const label = triggerLabel ?? "Create MCQ"
+
+    // Course groups are plain practice banks; lab groups additionally ask for
+    // company/frequency/acceptance metadata on every MCQ.
+    const isLabGroup = lockedGroup.type === "lab"
 
     const form = useForm<z.infer<typeof GroupMcqSchema>>({
         resolver: zodResolver(GroupMcqSchema),
@@ -88,15 +96,24 @@ export const GroupMcqAddForm = ({
             topic: "general",
             subtopic: "general",
             tags: "",
+            company: "",
+            frequency: "",
+            acceptanceRate: undefined,
         },
     })
 
     const isCodeSnippet = form.watch("iscodesnippet")
     const snippetLang = form.watch("snippetLang")
+    // Live title — used for a descriptive, searchable ImageKit file name.
+    const watchedTitle = form.watch("title")
 
     // Topic / sub topic options come from the group's topic registry
     // (default "general" is always offered).
     const { topics: groupTopics, loading: topicsLoading } = useGroupTopics(
+        lockedGroup.id
+    )
+    // Company registry for lab groups (empty for course groups).
+    const { companies, loading: companiesLoading } = useGroupCompanies(
         lockedGroup.id
     )
     const watchedTopic = form.watch("topic")
@@ -147,12 +164,24 @@ export const GroupMcqAddForm = ({
         setSuccess("")
         setIsLoading(true)
         try {
+            // questionType comes from the group (lab groups produce lab
+            // MCQs); course groups never carry lab metadata. The API derives
+            // this again server-side — sending it keeps the payload honest.
+            const payload = {
+                ...values,
+                questionType: isLabGroup ? "lab" : "practice",
+                company: isLabGroup ? (values.company ?? null) : null,
+                frequency: isLabGroup ? (values.frequency ?? null) : null,
+                acceptanceRate: isLabGroup
+                    ? (values.acceptanceRate ?? null)
+                    : null,
+            }
             const res = await fetch(
                 `/api/question-groups/${lockedGroup.id}/mcq-questions/create`,
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(values),
+                    body: JSON.stringify(payload),
                 }
             )
             const data = await res.json().catch(() => null)
@@ -265,18 +294,32 @@ export const GroupMcqAddForm = ({
                                         name="referenceimg"
                                         render={({ field }) => (
                                             <FormItem>
-                                                <FormLabel>Reference Image URL</FormLabel>
+                                                <FormLabel>Reference Image</FormLabel>
                                                 <FormControl>
-                                                    <Input
-                                                        {...field}
+                                                    <ImagePickerField
                                                         value={field.value ?? ""}
+                                                        onChange={(url) =>
+                                                            form.setValue(
+                                                                "referenceimg",
+                                                                url,
+                                                                { shouldValidate: true }
+                                                            )
+                                                        }
                                                         disabled={isLoading}
-                                                        placeholder="(optional)"
-                                                        type="text"
-                                                        autoComplete="false"
+                                                        category="mcq-questions"
+                                                        label={
+                                                            watchedTitle ||
+                                                            lockedGroup.title
+                                                        }
+                                                        groupId={lockedGroup.id}
+                                                        ariaLabel="Reference image"
                                                     />
                                                 </FormControl>
                                                 <FormMessage />
+                                                <FormDescription>
+                                                    Optional diagram — upload to
+                                                    ImageKit or paste a URL.
+                                                </FormDescription>
                                             </FormItem>
                                         )}
                                     />
@@ -346,6 +389,87 @@ export const GroupMcqAddForm = ({
                                             )}
                                         />
                                     </div>
+                                    {/* Lab-question metadata — only for lab-type groups */}
+                                    {isLabGroup && (
+                                        <div className="grid gap-4 rounded-lg border border-dashed border-purple-400/50 bg-purple-500/5 p-4 sm:grid-cols-3">
+                                            <FormField
+                                                control={form.control}
+                                                name="company"
+                                                render={({ field }) => (
+                                                    <FormItem>
+                                                        <FormLabel>Company Name</FormLabel>
+                                                        <FormControl>
+                                                            <CompanySelect
+                                                                companies={companies}
+                                                                value={field.value ?? ""}
+                                                                onChange={(name) =>
+                                                                    form.setValue(
+                                                                        "company",
+                                                                        name,
+                                                                        { shouldValidate: true }
+                                                                    )
+                                                                }
+                                                                disabled={isLoading}
+                                                                loading={companiesLoading}
+                                                                placeholder="Select company"
+                                                            />
+                                                        </FormControl>
+                                                        <FormMessage />
+                                                    </FormItem>
+                                                )}
+                                            />
+                                            <FormField
+                                                control={form.control}
+                                                name="frequency"
+                                                render={({ field }) => (
+                                                    <FormItem>
+                                                        <FormLabel>Frequency</FormLabel>
+                                                        <FormControl>
+                                                            <Input
+                                                                {...field}
+                                                                value={field.value ?? ""}
+                                                                disabled={isLoading}
+                                                                placeholder="e.g. Asked often / 3x this year"
+                                                                type="text"
+                                                                autoComplete='false'
+                                                            />
+                                                        </FormControl>
+                                                        <FormMessage />
+                                                    </FormItem>
+                                                )}
+                                            />
+                                            <FormField
+                                                control={form.control}
+                                                name="acceptanceRate"
+                                                render={({ field }) => (
+                                                    <FormItem>
+                                                        <FormLabel>Acceptance Rate (%)</FormLabel>
+                                                        <FormControl>
+                                                            <Input
+                                                                value={field.value ?? ""}
+                                                                onChange={(e) => {
+                                                                    const raw = e.target.value
+                                                                    form.setValue(
+                                                                        "acceptanceRate",
+                                                                        raw === "" ? undefined : Number(raw),
+                                                                        { shouldValidate: true }
+                                                                    )
+                                                                }}
+                                                                disabled={isLoading}
+                                                                placeholder="e.g. 42"
+                                                                type="number"
+                                                                min={0}
+                                                                max={100}
+                                                                step="0.1"
+                                                                autoComplete='false'
+                                                            />
+                                                        </FormControl>
+                                                        <FormMessage />
+                                                    </FormItem>
+                                                )}
+                                            />
+                                        </div>
+                                    )}
                                 </div>
                             </QuestionFormSection>
 

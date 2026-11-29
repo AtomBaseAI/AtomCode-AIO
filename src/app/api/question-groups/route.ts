@@ -45,7 +45,7 @@ export async function GET() {
 
 /**
  * POST /api/question-groups — create a question group.
- * Body: { title }
+ * Body: { title, type: "course" | "lab" }
  */
 export async function POST(req: Request) {
     const guard = await requireAdminApi();
@@ -77,6 +77,7 @@ export async function POST(req: Request) {
     const group = await db.questionGroup.create({
         data: {
             title,
+            type: parsed.data.type,
         },
     });
 

@@ -2,13 +2,17 @@
 
 import * as React from "react"
 import {
+    Building2,
     CheckCircle2,
     Circle,
     Code2,
     Eye,
+    FlaskConical,
     Hash,
     Maximize2,
+    Percent,
     Sparkles,
+    TrendingUp,
     XCircle,
 } from "lucide-react"
 
@@ -100,6 +104,44 @@ const GroupMcqPreview = ({ mcq }: { mcq: GroupMcqRow }) => {
                                 {difficulty.label}
                             </Badge>
                         )}
+                        {/* Lab-question metadata — only for lab MCQs */}
+                        {mcq.questionType === "lab" && (
+                            <Badge
+                                variant="outline"
+                                className="gap-1.5 border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                            >
+                                <FlaskConical className="size-3.5" />
+                                Lab question
+                            </Badge>
+                        )}
+                        {mcq.questionType === "lab" && (
+                            <Badge
+                                variant="outline"
+                                className="gap-1.5 border-primary/30 bg-primary/10 text-primary"
+                            >
+                                <Building2 className="size-3.5" />
+                                {notAvailable(mcq.company)}
+                            </Badge>
+                        )}
+                        {mcq.questionType === "lab" && mcq.frequency && (
+                            <Badge
+                                variant="outline"
+                                className="gap-1.5 border-primary/30 bg-primary/10 text-primary"
+                            >
+                                <TrendingUp className="size-3.5" />
+                                Frequency: {mcq.frequency}
+                            </Badge>
+                        )}
+                        {mcq.questionType === "lab" &&
+                            mcq.acceptanceRate != null && (
+                                <Badge
+                                    variant="outline"
+                                    className="gap-1.5 border-primary/30 bg-primary/10 text-primary"
+                                >
+                                    <Percent className="size-3.5" />
+                                    {mcq.acceptanceRate}% acceptance
+                                </Badge>
+                            )}
                         {mcq.iscodesnippet && (
                             <Badge
                                 variant="outline"

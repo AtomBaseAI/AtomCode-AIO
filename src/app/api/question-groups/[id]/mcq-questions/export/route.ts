@@ -42,9 +42,19 @@ export async function GET(req: Request, ctx: RouteContext) {
         );
     }
 
-    const rows = group.mcqQuestions.map((q) =>
-        toMcqTransferRow(q as unknown as Record<string, unknown>)
-    );
+    const rows = group.mcqQuestions.map((q) => {
+        const base = toMcqTransferRow(q as unknown as Record<string, unknown>);
+        // Lab metadata travels with the JSON export so re-importing into a
+        // lab group keeps company/frequency/acceptance context (questionType
+        // itself is re-derived from the destination group on import).
+        return {
+            ...base,
+            questionType: q.questionType ?? "practice",
+            company: q.company ?? null,
+            frequency: q.frequency ?? null,
+            acceptanceRate: q.acceptanceRate ?? null,
+        };
+    });
     const filename = buildMcqExportFilename(group.title, format);
 
     if (format === "csv") {

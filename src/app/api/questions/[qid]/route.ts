@@ -18,7 +18,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
     const question = await db.codeQuestion.findUnique({
         where: { id: qid },
         include: {
-            questionGroup: { select: { id: true, title: true } },
+            questionGroup: { select: { id: true, title: true, type: true } },
         },
     });
     if (!question) {
@@ -63,6 +63,16 @@ export async function GET(_req: Request, ctx: RouteContext) {
             acceptanceRate: question.acceptanceRate ?? undefined,
             headerCode: question.headerCode ?? undefined,
             tags: question.tags ?? undefined,
+            // Owning group type + registry — lets the edit dialog derive
+            // lab metadata (company/frequency/acceptance) for lab groups.
+            groupType: question.questionGroup?.type ?? "course",
+            companies: await db.company
+                .findMany({
+                    where: { groupId: question.questionGroupId ?? "" },
+                    orderBy: { name: "asc" },
+                    select: { id: true, name: true },
+                })
+                .catch(() => []),
         },
     });
 }

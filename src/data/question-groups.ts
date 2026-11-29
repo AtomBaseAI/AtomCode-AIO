@@ -78,6 +78,10 @@ export const getMcqQuestionsForGroup = async (gid: string) => {
                 snippetLang: true,
                 iscodesnippet: true,
                 tags: true,
+                questionType: true,
+                company: true,
+                frequency: true,
+                acceptanceRate: true,
                 questionGroup: { select: { title: true } },
             },
         })
@@ -153,4 +157,58 @@ export const getTopicQuestionCounts = async (
     }
 }
 
+/**
+ * Company registry of a question group with per-company question usage
+ * counts (code + mcq). Counts are matched case-insensitively against the
+ * stored company names on the questions.
+ */
+export interface CompanyViewRow {
+    id: string
+    name: string
+    codeCount: number
+    mcqCount: number
+}
 
+export const getCompaniesForGroup = async (
+    gid: string
+): Promise<CompanyViewRow[] | null> => {
+    try {
+        const [companies, codeQuestions, mcqQuestions] = await Promise.all([
+            db.company.findMany({
+                where: { groupId: gid },
+                orderBy: { name: "asc" },
+            }),
+            db.codeQuestion.findMany({
+                where: { questionGroupId: gid },
+                select: { company: true },
+            }),
+            db.mCQQuestion.findMany({
+                where: { questionGroupId: gid },
+                select: { company: true },
+            }),
+        ])
+
+        const countFor = (rows: { company: string | null }[]) => {
+            const map = new Map<string, number>()
+            for (const row of rows) {
+                const key = (row.company ?? "").trim().toLowerCase()
+                if (!key) continue
+                map.set(key, (map.get(key) ?? 0) + 1)
+            }
+            return map
+        }
+
+        const codeCounts = countFor(codeQuestions)
+        const mcqCounts = countFor(mcqQuestions)
+
+        return companies.map((c) => ({
+            id: c.id,
+            name: c.name,
+            codeCount: codeCounts.get(c.name.trim().toLowerCase()) ?? 0,
+            mcqCount: mcqCounts.get(c.name.trim().toLowerCase()) ?? 0,
+        }))
+    }
+    catch {
+        return null
+    }
+}

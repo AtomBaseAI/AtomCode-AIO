@@ -12,12 +12,15 @@
  *   badges (Code2 / Puzzle icons); sub topic rows repeat the same counts
  *   with matching icons.
  * - Import / Export / Download CSV via TopicsImportExportMenu.
+ * - Lab groups additionally get a "Companies" tab to manage the group's
+ *   company registry (create / rename / delete, with per-tag counts).
  */
 
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import {
+    Building2,
     ChevronDown,
     Code2,
     FolderTree,
@@ -49,6 +52,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
     ConfirmDeleteInput,
     isConfirmDeleteText,
@@ -80,10 +84,22 @@ export interface TopicViewData {
     subtopics: SubTopicViewData[]
 }
 
+export interface CompanyViewData {
+    id: string
+    name: string
+    /** Code questions in this group tagged with this company. */
+    codeCount: number
+    /** MCQ questions in this group tagged with this company. */
+    mcqCount: number
+}
+
 interface TopicsViewProps {
     groupId: string
     groupTitle: string
     topics: TopicViewData[]
+    /** "course" (default) or "lab" — lab groups also manage companies. */
+    groupType?: string
+    companies: CompanyViewData[]
 }
 
 /** Delete dialog with the shared phrase confirmation. */
@@ -176,7 +192,13 @@ function useColumnCount() {
     return count
 }
 
-export function TopicsView({ groupId, groupTitle, topics }: TopicsViewProps) {
+export function TopicsView({
+    groupId,
+    groupTitle,
+    topics,
+    groupType = "course",
+    companies,
+}: TopicsViewProps) {
     const router = useRouter()
     const [search, setSearch] = useState("")
 
@@ -395,6 +417,127 @@ export function TopicsView({ groupId, groupTitle, topics }: TopicsViewProps) {
         }
     }
 
+    // ── Companies (lab groups) ──────────────────────────────────────
+    const [companySearch, setCompanySearch] = useState("")
+
+    const filteredCompanies = useMemo(() => {
+        const q = companySearch.trim().toLowerCase()
+        if (!q) return companies
+        return companies.filter((c) => c.name.toLowerCase().includes(q))
+    }, [companies, companySearch])
+
+    // ── Create company ──────────────────────────────────────────────
+    const [createCompanyOpen, setCreateCompanyOpen] = useState(false)
+    const [newCompanyName, setNewCompanyName] = useState("")
+    const [creatingCompany, setCreatingCompany] = useState(false)
+    const [createCompanyError, setCreateCompanyError] = useState("")
+
+    const submitCreateCompany = async () => {
+        const name = newCompanyName.trim()
+        if (!name) {
+            setCreateCompanyError("Company name is required")
+            return
+        }
+        setCreatingCompany(true)
+        setCreateCompanyError("")
+        try {
+            const res = await fetch(
+                `/api/question-groups/${groupId}/companies/create`,
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name }),
+                }
+            )
+            const data = await res.json().catch(() => null)
+            if (!res.ok) {
+                setCreateCompanyError(
+                    data?.error ?? "Failed to create company."
+                )
+                return
+            }
+            toast.success(data?.success ?? "Company created.")
+            setCreateCompanyOpen(false)
+            setNewCompanyName("")
+            router.refresh()
+        } catch {
+            setCreateCompanyError("Network error — please try again.")
+        } finally {
+            setCreatingCompany(false)
+        }
+    }
+
+    // ── Rename / delete company ─────────────────────────────────────
+    const [renameCompany, setRenameCompany] =
+        useState<CompanyViewData | null>(null)
+    const [renameCompanyName, setRenameCompanyName] = useState("")
+    const [renamingCompany, setRenamingCompany] = useState(false)
+    const [renameCompanyError, setRenameCompanyError] = useState("")
+
+    const submitRenameCompany = async () => {
+        if (!renameCompany) return
+        const name = renameCompanyName.trim()
+        if (!name) {
+            setRenameCompanyError("Company name is required")
+            return
+        }
+        setRenamingCompany(true)
+        setRenameCompanyError("")
+        try {
+            const res = await fetch(
+                `/api/question-groups/${groupId}/companies`,
+                {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        companyId: renameCompany.id,
+                        name,
+                    }),
+                }
+            )
+            const data = await res.json().catch(() => null)
+            if (!res.ok) {
+                setRenameCompanyError(
+                    data?.error ?? "Failed to rename company."
+                )
+                return
+            }
+            toast.success(data?.success ?? "Company renamed.")
+            setRenameCompany(null)
+            router.refresh()
+        } catch {
+            setRenameCompanyError("Network error — please try again.")
+        } finally {
+            setRenamingCompany(false)
+        }
+    }
+
+    const [deleteCompany, setDeleteCompany] =
+        useState<CompanyViewData | null>(null)
+
+    const confirmDeleteCompany = async () => {
+        if (!deleteCompany) return
+        try {
+            const res = await fetch(
+                `/api/question-groups/${groupId}/companies`,
+                {
+                    method: "DELETE",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ companyId: deleteCompany.id }),
+                }
+            )
+            const data = await res.json().catch(() => null)
+            if (!res.ok) {
+                toast.error(data?.error ?? "Failed to delete company.")
+                return
+            }
+            toast.success(data?.success ?? "Company removed.")
+            router.refresh()
+        } catch {
+            toast.error("Network error — please try again.")
+        }
+    }
+
     // ── Search filter ───────────────────────────────────────────────────
     const filteredTopics = useMemo(() => {
         const q = search.trim().toLowerCase()
@@ -425,7 +568,8 @@ export function TopicsView({ groupId, groupTitle, topics }: TopicsViewProps) {
         return buckets
     }, [filteredTopics, columnCount])
 
-    return (
+    // ── Topics area — toolbar + cards, shared verbatim by course & lab ──
+    const topicsArea = (
         <>
             {/* Toolbar — search + create actions on one row */}
             <div className="flex flex-wrap items-center gap-2">
@@ -710,6 +854,150 @@ export function TopicsView({ groupId, groupTitle, topics }: TopicsViewProps) {
                     </div>
                 </Accordion>
             )}
+        </>
+    )
+
+    // ── Companies area (lab groups) — search, create, registry rows ────
+    const companiesArea = (
+        <>
+            {/* Toolbar — search + create company on one row */}
+            <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full max-w-sm min-w-[220px] flex-1">
+                    <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                        value={companySearch}
+                        onChange={(e) => setCompanySearch(e.target.value)}
+                        placeholder="Search companies…"
+                        className="pl-8"
+                        aria-label="Search companies"
+                    />
+                </div>
+                {companySearch && (
+                    <Button
+                        variant="ghost"
+                        className="h-8 px-2 lg:px-3"
+                        onClick={() => setCompanySearch("")}
+                    >
+                        Reset
+                    </Button>
+                )}
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                    <Button
+                        className="gap-2 bg-purple-600 text-white hover:bg-purple-700"
+                        onClick={() => {
+                            setNewCompanyName("")
+                            setCreateCompanyOpen(true)
+                        }}
+                    >
+                        <Plus className="size-4" />
+                        Create Company
+                    </Button>
+                </div>
+            </div>
+
+            {/* Company rows — one bordered card per registry entry */}
+            {filteredCompanies.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed p-10 text-center">
+                    <Building2 className="size-8 text-muted-foreground" />
+                    <p className="text-muted-foreground">
+                        {companySearch
+                            ? `No companies match "${companySearch}".`
+                            : "No companies yet — create one to get started."}
+                    </p>
+                </div>
+            ) : (
+                <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+                    {filteredCompanies.map((company) => (
+                        <div
+                            key={company.id}
+                            className="flex min-w-0 items-center gap-2 rounded-lg border bg-card p-3 text-card-foreground shadow-sm"
+                        >
+                            <Building2 className="size-4 shrink-0 text-primary" />
+                            <span
+                                title={company.name}
+                                className="w-0 min-w-0 flex-1 truncate font-semibold"
+                            >
+                                {company.name}
+                            </span>
+                            <Badge
+                                variant="outline"
+                                aria-label={`${company.codeCount} code question${company.codeCount === 1 ? "" : "s"} tagged with this company`}
+                                title={`${company.codeCount} code question${company.codeCount === 1 ? "" : "s"} tagged with this company`}
+                                className="shrink-0 gap-1 border-primary/30 bg-primary/10 text-primary"
+                            >
+                                <Code2 className="size-3" />
+                                <span className="tabular-nums">
+                                    {company.codeCount}
+                                </span>
+                            </Badge>
+                            <Badge
+                                variant="outline"
+                                aria-label={`${company.mcqCount} MCQ question${company.mcqCount === 1 ? "" : "s"} tagged with this company`}
+                                title={`${company.mcqCount} MCQ question${company.mcqCount === 1 ? "" : "s"} tagged with this company`}
+                                className="shrink-0 gap-1 border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                            >
+                                <Puzzle className="size-3" />
+                                <span className="tabular-nums">
+                                    {company.mcqCount}
+                                </span>
+                            </Badge>
+                            <span className="flex shrink-0 items-center gap-1">
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="size-8 hover:bg-purple-700/10"
+                                    aria-label={`Rename company ${company.name}`}
+                                    onClick={() => {
+                                        setRenameCompany(company)
+                                        setRenameCompanyName(company.name)
+                                        setRenameCompanyError("")
+                                    }}
+                                >
+                                    <Pencil className="size-4 text-primary" />
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="size-8 text-destructive hover:bg-red-400/20"
+                                    aria-label={`Delete company ${company.name}`}
+                                    onClick={() => setDeleteCompany(company)}
+                                >
+                                    <Trash className="size-4" />
+                                </Button>
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </>
+    )
+
+    const isLab = groupType === "lab"
+
+    return (
+        <>
+            {isLab ? (
+                <Tabs defaultValue="topics" className="w-full gap-4">
+                    <TabsList>
+                        <TabsTrigger value="topics">
+                            <FolderTree className="size-4" />
+                            Topics & Sub Topics
+                        </TabsTrigger>
+                        <TabsTrigger value="companies">
+                            <Building2 className="size-4" />
+                            Companies
+                        </TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="topics" className="space-y-2">
+                        {topicsArea}
+                    </TabsContent>
+                    <TabsContent value="companies" className="mt-4 space-y-2">
+                        {companiesArea}
+                    </TabsContent>
+                </Tabs>
+            ) : (
+                topicsArea
+            )}
 
             {/* ── Create topic dialog ─────────────────────────────────── */}
             <Dialog
@@ -975,6 +1263,131 @@ export function TopicsView({ groupId, groupTitle, topics }: TopicsViewProps) {
                 }
                 confirmLabel="Delete"
                 onConfirm={() => void confirmDeleteSub()}
+            />
+
+            {/* ── Create company dialog ──────────────────────────────── */}
+            <Dialog
+                open={createCompanyOpen}
+                onOpenChange={(next) => {
+                    if (!creatingCompany) {
+                        setCreateCompanyOpen(next)
+                        setCreateCompanyError("")
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <DialogTitle>Create Company</DialogTitle>
+                        <DialogDescription>
+                            Companies are offered in the company picker on
+                            this lab group&apos;s questions.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-3">
+                        <Input
+                            value={newCompanyName}
+                            onChange={(e) => setNewCompanyName(e.target.value)}
+                            placeholder="Company name (e.g. Google)"
+                            aria-label="Company name"
+                            autoFocus
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" && !creatingCompany) {
+                                    void submitCreateCompany()
+                                }
+                            }}
+                        />
+                        {createCompanyError && (
+                            <p className="text-sm text-destructive">
+                                {createCompanyError}
+                            </p>
+                        )}
+                        <DialogFooter className="grid w-full grid-cols-2 gap-2 sm:justify-end">
+                            <DialogClose asChild>
+                                <Button className="w-full">Cancel</Button>
+                            </DialogClose>
+                            <Button
+                                className="w-full"
+                                disabled={creatingCompany}
+                                onClick={() => void submitCreateCompany()}
+                            >
+                                {creatingCompany && (
+                                    <LoaderIcon className="mr-2 size-4 animate-spin" />
+                                )}
+                                Create
+                            </Button>
+                        </DialogFooter>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* ── Rename company dialog ──────────────────────────────── */}
+            <Dialog
+                open={renameCompany !== null}
+                onOpenChange={(next) => {
+                    if (!next && !renamingCompany) setRenameCompany(null)
+                }}
+            >
+                <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <DialogTitle>Rename Company</DialogTitle>
+                        <DialogDescription>
+                            Questions in this group tagged with the old name
+                            are retagged automatically.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-3">
+                        <Input
+                            value={renameCompanyName}
+                            onChange={(e) =>
+                                setRenameCompanyName(e.target.value)
+                            }
+                            placeholder="Company name"
+                            aria-label="New company name"
+                            autoFocus
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" && !renamingCompany) {
+                                    void submitRenameCompany()
+                                }
+                            }}
+                        />
+                        {renameCompanyError && (
+                            <p className="text-sm text-destructive">
+                                {renameCompanyError}
+                            </p>
+                        )}
+                        <DialogFooter className="grid w-full grid-cols-2 gap-2 sm:justify-end">
+                            <DialogClose asChild>
+                                <Button className="w-full">Cancel</Button>
+                            </DialogClose>
+                            <Button
+                                className="w-full"
+                                disabled={renamingCompany}
+                                onClick={() => void submitRenameCompany()}
+                            >
+                                {renamingCompany && (
+                                    <LoaderIcon className="mr-2 size-4 animate-spin" />
+                                )}
+                                Save
+                            </Button>
+                        </DialogFooter>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* ── Delete company confirm ─────────────────────────────── */}
+            <PhraseConfirmDialog
+                open={deleteCompany !== null}
+                onOpenChange={(next) => {
+                    if (!next) setDeleteCompany(null)
+                }}
+                title="Delete Company"
+                description={
+                    deleteCompany
+                        ? `This removes "${deleteCompany.name}" from the registry. Questions tagged with it keep existing but their company is cleared. This action cannot be undone.`
+                        : ""
+                }
+                confirmLabel="Remove"
+                onConfirm={() => void confirmDeleteCompany()}
             />
         </>
     )

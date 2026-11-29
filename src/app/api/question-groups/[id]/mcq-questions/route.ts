@@ -48,11 +48,52 @@ export async function PUT(req: Request, ctx: RouteContext) {
         );
     }
 
+    // questionType is derived from the group's type — the client cannot
+    // choose it. Lab groups require full lab metadata; course groups never
+    // carry it (explicitly cleared so stale payloads cannot leak in).
+    const questionType = group.type === "lab" ? "lab" : "practice";
+    let company: string | null = null;
+    let frequency: string | null = null;
+    let acceptanceRate: number | null = null;
+
+    if (questionType === "lab") {
+        const trimmedCompany = parsed.data.company?.trim() ?? "";
+        if (!trimmedCompany) {
+            return NextResponse.json(
+                { error: "Company is required for lab questions" },
+                { status: 400 }
+            );
+        }
+        const trimmedFrequency = parsed.data.frequency?.trim() ?? "";
+        if (!trimmedFrequency) {
+            return NextResponse.json(
+                { error: "Frequency is required for lab questions" },
+                { status: 400 }
+            );
+        }
+        if (parsed.data.acceptanceRate == null) {
+            return NextResponse.json(
+                { error: "Acceptance rate is required for lab questions" },
+                { status: 400 }
+            );
+        }
+        company = trimmedCompany;
+        frequency = trimmedFrequency;
+        acceptanceRate = parsed.data.acceptanceRate;
+    }
+
     // zod strips unknown keys, so only MCQ content fields reach the update;
     // omitted optional fields stay untouched, explicit nulls clear them.
+    // The derived classification fields are always applied.
     await db.mCQQuestion.update({
         where: { id: mcqId },
-        data: mcqData,
+        data: {
+            ...mcqData,
+            questionType,
+            company,
+            frequency,
+            acceptanceRate,
+        },
     });
 
     return NextResponse.json({ success: "MCQ updated" });
