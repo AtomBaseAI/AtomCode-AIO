@@ -36,8 +36,22 @@ function revalidateLab(labId?: string) {
         revalidatePath(`/superadmin/labs/${labId}/leaderboard`);
         revalidatePath(`/superadmin/labs/${labId}/performance`);
         revalidatePath(`/superadmin/labs/${labId}/result-matrix`);
+        // Staff mirror (read-only surface) — enrolled lists, question
+        // tables and results must refresh after admin mutations too.
+        revalidatePath(`/staff/labs/${labId}`);
+        revalidatePath(`/staff/labs/${labId}/users`);
+        revalidatePath(`/staff/labs/${labId}/code-questions`);
+        revalidatePath(`/staff/labs/${labId}/mcq-questions`);
+        revalidatePath(`/staff/labs/${labId}/leaderboard`);
+        revalidatePath(`/staff/labs/${labId}/performance`);
+        revalidatePath(`/staff/labs/${labId}/result-matrix`);
+        // Student surface — enrolled lab cards + overview show live
+        // question counts and progress.
+        revalidatePath(`/student/lab`);
+        revalidatePath(`/student/lab/${labId}`);
     }
     revalidatePath("/superadmin/labs");
+    revalidatePath("/staff/labs");
 }
 
 /* ────────────────────────────────────────────────────────────────────────

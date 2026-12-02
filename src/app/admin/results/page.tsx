@@ -13,6 +13,12 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 
+// Course list comes from Prisma filtered by the caller's role
+// (visibilityFilter -> auth() -> headers()). force-dynamic guarantees this
+// page is server-rendered per request and never statically prerendered at
+// build time (prevents DYNAMIC_SERVER_USAGE deployment errors).
+export const dynamic = "force-dynamic"
+
 async function fetchCourses() {
   const courses = await getAllCourses()
   return z.array(CourseTableSchema).parse(courses)

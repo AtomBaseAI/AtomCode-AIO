@@ -22,7 +22,13 @@ export interface LabQuestionRow {
     questionGroup?: { title: string } | null
 }
 
-export const columns: ColumnDef<LabQuestionRow>[] = [
+/**
+ * Column factory for the lab code-questions table.
+ *
+ * @param readOnly staff/read-only surfaces render the preview button only —
+ *                 the unassign action is omitted entirely.
+ */
+export const getLabQuestionColumns = (readOnly = false): ColumnDef<LabQuestionRow>[] => [
   makeQuestionGroupColumn<LabQuestionRow>(),
 
   {
@@ -119,7 +125,7 @@ export const columns: ColumnDef<LabQuestionRow>[] = [
         <div className="flex items-center">
           <span className="flex gap-2">
             <GroupQuestionPreview qid={qid} />
-            <LabQuestionRemoveHelper qid={qid} />
+            {!readOnly && <LabQuestionRemoveHelper qid={qid} />}
           </span>
         </div>
       )
@@ -127,3 +133,9 @@ export const columns: ColumnDef<LabQuestionRow>[] = [
     enableSorting: false,
   },
 ]
+
+/** Default admin/superadmin columns (with the remove action). */
+export const columns: ColumnDef<LabQuestionRow>[] = getLabQuestionColumns()
+
+/** Pre-built read-only columns for the staff mirror pages. */
+export const readonlyColumns: ColumnDef<LabQuestionRow>[] = getLabQuestionColumns(true)

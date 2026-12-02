@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { Button } from "@/components/ui/button"
-import { LayoutDashboard, Settings, PieChart, Package, Layers, ShieldCheck, Users, ShipWheel, Minimize, Maximize, Code, Code2, Terminal } from 'lucide-react'
+import { LayoutDashboard, Settings, PieChart, Package, Layers, ShieldCheck, Users, ShipWheel, Minimize, Maximize, Code, Code2, Terminal, FlaskConical } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
 import { ThemeToggle } from "@/components/theme-toggle"
 import {
@@ -77,6 +77,20 @@ const Sidebar = () => {
               </TooltipTrigger>
               <TooltipContent side='right'>
                 <p className='z-50'>Courses</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          <TooltipProvider>
+            <Tooltip >
+              <TooltipTrigger asChild>
+                <span onClick={() => router.push("/staff/labs")} className={`inline-flex items-center justify-center border-l-4 border-transparent py-3 transition-colors cursor-pointer ${isActive('/staff/labs') ? 'text-primary border-primary' : ''}`}>
+                  <span className='h-6 w-6'>
+                    <FlaskConical fill='none' />
+                  </span>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side='right'>
+                <p className='z-50'>Labs</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>

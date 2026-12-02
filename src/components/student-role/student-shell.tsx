@@ -19,10 +19,15 @@ interface StudentShellProps {
  */
 const IMMERSIVE_PREFIXES = ["/student/practice", "/student/assessment"]
 
+// Lab attempt sessions (/student/lab/[lid]/code and .../mcq) run the same
+// immersive CodeView / MCQView workspaces — the lab overview itself keeps
+// the normal chrome.
+const IMMERSIVE_LAB_ATTEMPT = /\/student\/lab\/[^/]+\/(code|mcq)$/
+
 const isImmersivePath = (pathname: string) =>
     IMMERSIVE_PREFIXES.some(
         (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-    )
+    ) || IMMERSIVE_LAB_ATTEMPT.test(pathname)
 
 export default function StudentShell({ name, email, image, children }: StudentShellProps) {
     const pathname = usePathname() || ""

@@ -3,6 +3,10 @@ import { MonitorOff } from "lucide-react";
 import { getUserAccessSettings } from "@/lib/access-settings";
 import StudentShell from "@/components/student-role/student-shell";
 
+// Session-dependent shell (auth() -> headers()) — opt the whole /student
+// segment out of static prerendering (see admin/layout.tsx for rationale).
+export const dynamic = "force-dynamic";
+
 export default async function UserLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
 

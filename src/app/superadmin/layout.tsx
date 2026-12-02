@@ -4,6 +4,10 @@ import Sidebar from "@/components/sidebar";
 import Topbar from "@/components/topbar";
 import React from "react";
 
+// Session-dependent shell (auth() -> headers()) — opt the whole /superadmin
+// segment out of static prerendering (see admin/layout.tsx for rationale).
+export const dynamic = "force-dynamic";
+
 /**
  * Super admin shell — same chrome as the admin panel (the super admin sees
  * every admin option) plus the super-admin-only sidebar entries. The proxy

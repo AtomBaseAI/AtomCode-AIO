@@ -25,9 +25,12 @@ import LabDeleteDialog from "@/components/lab/lab-delete-dialog"
 import type { LabTableType } from "@/schemas/lab-schema"
 
 interface LabCardProps {
-    /** e.g. "/admin" or "/superadmin" — icon links append `/labs/...`. */
+    /** e.g. "/admin", "/staff" or "/superadmin" — icon links append `/labs/...`. */
     basePath: string
     lab: LabTableType
+    /** Read-only mode (staff): the card renders information only — the
+     *  edit/delete dialog buttons are hidden. Icon links stay clickable. */
+    readOnly?: boolean
 }
 
 /**
@@ -36,8 +39,11 @@ interface LabCardProps {
  *   row 2: users / code questions / MCQ (when applicable) counts — each
  *          links to its management page
  *   row 3: leaderboard / performance / result-matrix icon links
+ *
+ * The card itself is deliberately NOT clickable — only the option icon
+ * buttons navigate. (The logo/title band is static imagery on purpose.)
  */
-const LabCard = ({ basePath, lab }: LabCardProps) => {
+const LabCard = ({ basePath, lab, readOnly = false }: LabCardProps) => {
     const isMcq = lab.labType === "code-mcq"
     const labBase = `${basePath}/labs/${lab.id}`
     // Broken logos (dead URLs) fall back to the placeholder — the card
@@ -47,13 +53,10 @@ const LabCard = ({ basePath, lab }: LabCardProps) => {
 
     return (
         <div className="flex flex-col rounded-md shadow-lg overflow-hidden border hover:border-primary">
-            {/* Logo + title */}
+            {/* Logo + title — NOT a link: the card must not be directly
+                clickable, only the option/icon buttons below navigate. */}
             <div className="relative">
-                <Link
-                    href={labBase}
-                    className="block h-28 w-full overflow-hidden bg-muted"
-                    aria-label={`Open lab ${lab.title}`}
-                >
+                <div className="block h-28 w-full overflow-hidden bg-muted">
                     {lab.logo && !showPlaceholder ? (
                         <Image
                             src={lab.logo}
@@ -69,25 +72,27 @@ const LabCard = ({ basePath, lab }: LabCardProps) => {
                             <FlaskConical className="h-10 w-10 text-muted-foreground/60" />
                         </div>
                     )}
-                </Link>
-                {/* Edit / delete actions */}
-                <div className="absolute right-2 top-2 flex gap-2">
-                    <div className="rounded-md bg-background/90 p-0.5 shadow-sm">
-                        <LabFormDialog
-                            mode="edit"
-                            lab={{
-                                id: lab.id,
-                                title: lab.title,
-                                logo: lab.logo,
-                                status: lab.status,
-                                labType: lab.labType,
-                            }}
-                        />
-                    </div>
-                    <div className="rounded-md bg-background/90 p-0.5 shadow-sm">
-                        <LabDeleteDialog labId={lab.id} labTitle={lab.title} />
-                    </div>
                 </div>
+                {/* Edit / delete actions — hidden in read-only (staff) mode */}
+                {!readOnly && (
+                    <div className="absolute right-2 top-2 flex gap-2">
+                        <div className="rounded-md bg-background/90 p-0.5 shadow-sm">
+                            <LabFormDialog
+                                mode="edit"
+                                lab={{
+                                    id: lab.id,
+                                    title: lab.title,
+                                    logo: lab.logo,
+                                    status: lab.status,
+                                    labType: lab.labType,
+                                }}
+                            />
+                        </div>
+                        <div className="rounded-md bg-background/90 p-0.5 shadow-sm">
+                            <LabDeleteDialog labId={lab.id} labTitle={lab.title} />
+                        </div>
+                    </div>
+                )}
             </div>
 
             <div className="flex min-h-[3rem] flex-col items-center justify-center gap-1 px-3 py-2">

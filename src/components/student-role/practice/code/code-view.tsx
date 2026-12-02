@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/select';
 import { usePageEnter } from '@/hooks/MouseEnter';
 import { submitcode, submitquestion } from '@/actions/submitquestion';
+import { submitlabquestion } from '@/actions/student-lab';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { codedataUpdateModule } from '@/actions/submitmodule';
@@ -72,10 +73,32 @@ interface CodeQuestion {
     submissionstatus: boolean
 }
 
-const CodeView = ({ questions, mid, uid, cid, umid, anyLanguage = false, defaultLanguage, aiEnabled = true }: { questions: CodeQuestion[], mid: string, uid: string, cid: string, umid: string, anyLanguage?: boolean, defaultLanguage?: string, aiEnabled?: boolean }) => {
+/**
+ * Code practice session — shared by course modules and standalone labs.
+ *
+ * Course mode (default): submissions write UserCodeQuestionData via
+ * `submitquestion`; a submitted question locks its sidebar slot and the
+ * editor panel; the sidebar check button posts the module aggregate.
+ *
+ * Lab mode (`labId` set): submissions upsert UserLabCodeData via
+ * `submitlabquestion` — labs are practice surfaces, so the editor stays
+ * usable after a submit (retake = latest submission wins) and the check
+ * button simply returns to the lab overview.
+ */
+const CodeView = ({ questions, mid, uid, cid, umid, anyLanguage = false, defaultLanguage, aiEnabled = true, labId, initialQuestionId }: { questions: CodeQuestion[], mid: string, uid: string, cid: string, umid: string, anyLanguage?: boolean, defaultLanguage?: string, aiEnabled?: boolean, labId?: string, initialQuestionId?: string }) => {
+    const isLab = Boolean(labId);
     const { theme } = useTheme();
     const [questionData, setQuestionData] = useState<CodeQuestion[]>(questions);
-    const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+    const [currentQuestionIndex, setCurrentQuestionIndex] = useState(() => {
+        if (!initialQuestionId) return 0;
+        const idx = questions.findIndex((q) => q.id === initialQuestionId);
+        return idx >= 0 ? idx : 0;
+    });
+
+    // Draft code lives under the session id for courses and under the lab
+    // id for labs (a lab's drafts are shared across sessions).
+    const draftKey = (questionId: string) =>
+        isLab ? `lab_${labId}_${questionId}` : `${umid}_${questionId}`;
 
     const handleQuestionClick = (index: number) => {
         resetEditorState();
@@ -165,7 +188,7 @@ const CodeView = ({ questions, mid, uid, cid, umid, anyLanguage = false, default
             return;
         }
         setCompileCount(compileCount + 1);
-        localStorage.setItem(`${umid}_${currentQuestion.id}`, userCode);
+        localStorage.setItem(draftKey(currentQuestion.id), userCode);
 
         try {
             setShowModal(true);
@@ -275,11 +298,15 @@ const CodeView = ({ questions, mid, uid, cid, umid, anyLanguage = false, default
 
 
     useEffect(() => {
-        const savedCode = localStorage.getItem(`${umid}_${currentQuestion.id}`);
+        const savedCode = localStorage.getItem(draftKey(currentQuestion.id));
         if (!currentQuestion.submissionstatus) {
             if (savedCode) {
                 setUserCode(savedCode);
             }
+        } else if (isLab && savedCode) {
+            // Lab retake: prefill the last attempt's code so the student
+            // iterates on it instead of starting from scratch.
+            setUserCode(savedCode);
         }
         setTestStartTime(Date.now());
         // Language resets to the question's own language on every question
@@ -327,11 +354,35 @@ const CodeView = ({ questions, mid, uid, cid, umid, anyLanguage = false, default
         }
         // console.log(submitData)
         startTransition(() => {
-            submitquestion(submitData)
+            const request = isLab
+                ? submitlabquestion({
+                    userId: uid,
+                    questionId: currentQuestion.id,
+                    labId: labId!,
+                    score: serverScore ?? (score + score1 + score2 + score3),
+                    compiles: compileCount,
+                    errors: errorCount,
+                    submissiontype: "usersubmit",
+                    tabswitches: 0,
+                    status: "submitted",
+                    usercode: userCode,
+                    duration: testDuration.toString(),
+                    testcase1status: testcaseStatus(0),
+                    testcase2status: testcaseStatus(1),
+                    testcase3status: testcaseStatus(2),
+                })
+                : submitquestion(submitData);
+            request
                 .then((data) => {
                     if (data.success) {
                         setisSubmitted(true)
-                        localStorage.removeItem(`${umid}_${currentQuestion.id}`);
+                        // Lab retakes keep the latest code locally; course
+                        // submissions clear the draft (the question locks).
+                        if (!isLab) {
+                            localStorage.removeItem(draftKey(currentQuestion.id));
+                        } else {
+                            localStorage.setItem(draftKey(currentQuestion.id), userCode);
+                        }
                         setQuestionData((prevQuestions) =>
                             prevQuestions.map((question) =>
                                 question.id === currentQuestion.id
@@ -473,14 +524,16 @@ const CodeView = ({ questions, mid, uid, cid, umid, anyLanguage = false, default
         return (
             <main className="flex min-h-screen w-full flex-col items-center justify-center gap-4 px-4">
                 <FileQuestion className="h-14 w-14 text-muted-foreground" />
-                <h1 className="text-lg font-semibold text-center">No questions in this module yet</h1>
+                <h1 className="text-lg font-semibold text-center">{isLab ? "No questions in this lab yet" : "No questions in this module yet"}</h1>
                 <p className="text-sm text-muted-foreground text-center max-w-sm">
-                    Questions have not been added to this module, so there is nothing to practice here.
+                    {isLab
+                        ? "Questions have not been added to this lab, so there is nothing to practice here."
+                        : "Questions have not been added to this module, so there is nothing to practice here."}
                 </p>
                 <Button asChild className="gap-2">
-                    <Link href={`/student/courses/${cid}`}>
+                    <Link href={isLab ? `/student/lab/${labId}` : `/student/courses/${cid}`}>
                         <ArrowLeft className="h-4 w-4" />
-                        Back to Course
+                        {isLab ? "Back to Lab" : "Back to Course"}
                     </Link>
                 </Button>
             </main>
@@ -494,15 +547,20 @@ const CodeView = ({ questions, mid, uid, cid, umid, anyLanguage = false, default
                         {questionData.map((question: CodeQuestion, index: number) => (
                             <Button
                                 key={index}
-                                className={`inline-flex items-center justify-center mx-4 transition-colors border ${currentQuestionIndex === index
-                                    ? 'bg-primary text-white dark:bg-primary dark:text-white'
-                                    : 'bg-transparent text-primary hover:bg-primary/10'
-                                    } ${question.submissionstatus
-                                        ? 'bg-green-500 text-white cursor-not-allowed'
-                                        : ''
-                                    }`}
+                                className={`inline-flex items-center justify-center mx-4 transition-colors border ${
+                                    currentQuestionIndex === index
+                                        ? 'bg-primary text-white dark:bg-primary dark:text-white'
+                                        : question.submissionstatus
+                                            ? isLab
+                                                // Lab retakes: submitted but revisitable.
+                                                ? 'bg-green-500 text-white hover:bg-green-600 cursor-pointer'
+                                                : 'bg-green-500 text-white cursor-not-allowed'
+                                            : 'bg-transparent text-primary hover:bg-primary/10'
+                                }`}
                                 onClick={() => handleQuestionClick(index)}
-                                disabled={question.submissionstatus}
+                                // Course practice locks submitted questions; lab
+                                // practice keeps every question revisitable.
+                                disabled={question.submissionstatus && !isLab}
                             >
                                 <span className="h-6 w-6 p-0.5 font-bold">
                                     {index + 1}
@@ -536,7 +594,10 @@ const CodeView = ({ questions, mid, uid, cid, umid, anyLanguage = false, default
                         <ResizableHandle withHandle />
                         <ResizablePanel defaultSize={50} minSize={40}>
                             <div className="flex h-screen items-center justify-center">
-                                {currentQuestion.submissionstatus ? (
+                                {/* Course practice: a submitted question locks the panel.
+                                    Lab practice: the editor stays usable — the latest
+                                    submission wins, so students can retake freely. */}
+                                {currentQuestion.submissionstatus && !isLab ? (
                                     <div className='h-screen w-full overflow-y-auto dark:bg-[#1e1e1e] flex justify-center items-center flex-col'>
                                         <p className='font-bold text-2xl mb-5'>
                                             Code Submitted !
@@ -760,20 +821,22 @@ const CodeView = ({ questions, mid, uid, cid, umid, anyLanguage = false, default
             <AlertDialog open={EndTestModel}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Submit Codes ?</AlertDialogTitle>
+                        <AlertDialogTitle>{isLab ? "Leave Code Practice ?" : "Submit Codes ?"}</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Are you sure want to submit Codes ?
+                            {isLab
+                                ? "Are you sure you want to leave? Submitted questions keep their latest scores — you can come back and retake any question anytime."
+                                : "Are you sure want to submit Codes ?"}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter className="flex flex-row gap-2">
                         <AlertDialogCancel onClick={() => setEndTestModel(false)} className='bg-red-500 text-white flex-1 hover:bg-red-400 hover:text-white'>Close</AlertDialogCancel>
                         <AlertDialogAction
-                            onClick={submitCode}
+                            onClick={isLab ? () => { setEndTestModel(false); router.push(`/student/lab/${labId}`); } : submitCode}
                             className='flex-1' disabled={isLoading}>
                             {routeBtnLoading && (
                                 <LoaderIcon className="mr-2 h-4 w-4 animate-spin" />
                             )}
-                            Submit
+                            {isLab ? "Leave" : "Submit"}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

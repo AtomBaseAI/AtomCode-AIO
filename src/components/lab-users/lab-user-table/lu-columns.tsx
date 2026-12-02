@@ -8,7 +8,13 @@ import LabUserUnassignHelper from "@/components/lab-users/lab-user-table/lu-unas
 import { bathces, departments, sections } from "@/components/data-tables/data-table-config-data"
 
 
-export const columns: ColumnDef<StudentTableType>[] = [
+/**
+ * Column factory for the lab users table.
+ *
+ * @param readOnly staff/read-only surfaces render information only — the
+ *                 unassign action is omitted entirely.
+ */
+export const getLabUserColumns = (readOnly = false): ColumnDef<StudentTableType>[] => [
   // {
   //   id: "select",
   //   header: ({ table }) => (
@@ -171,7 +177,10 @@ export const columns: ColumnDef<StudentTableType>[] = [
       return (
         <div className="flex items-center">
           <span className="flex gap-2">
-            <LabUserUnassignHelper uid={id} />
+            {!readOnly && <LabUserUnassignHelper uid={id} />}
+            {readOnly && (
+              <span className="text-xs text-muted-foreground italic">View only</span>
+            )}
           </span>
         </div>
       )
@@ -186,3 +195,9 @@ export const columns: ColumnDef<StudentTableType>[] = [
   //   enableHiding: false,
   // },
 ]
+
+/** Default admin/superadmin columns (with the unassign action). */
+export const columns: ColumnDef<StudentTableType>[] = getLabUserColumns()
+
+/** Pre-built read-only columns for the staff mirror pages. */
+export const readonlyColumns: ColumnDef<StudentTableType>[] = getLabUserColumns(true)

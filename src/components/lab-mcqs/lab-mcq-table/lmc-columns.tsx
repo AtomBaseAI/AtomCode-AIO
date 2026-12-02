@@ -41,8 +41,11 @@ function toGroupMcqRow(data: MCQTableType): GroupMcqRow {
  *
  * Row actions are Preview / Edit / Unassign — "Unassign" only detaches the
  * MCQ from this lab; it never deletes the MCQ from its question-group bank.
+ *
+ * @param readOnly staff/read-only surfaces render the preview only — edit
+ *                 and remove actions are omitted entirely.
  */
-export const columns: ColumnDef<MCQTableType>[] = [
+export const getLabMcqColumns = (readOnly = false): ColumnDef<MCQTableType>[] => [
   makeQuestionGroupColumn<MCQTableType>(),
   {
     accessorKey: "title",
@@ -142,9 +145,9 @@ export const columns: ColumnDef<MCQTableType>[] = [
         <div className="flex items-center">
           <span className="flex gap-2">
             <GroupMcqPreview mcq={toGroupMcqRow(data)} />
-            <EditMCQForm mcq={data} />
+            {!readOnly && <EditMCQForm mcq={data} />}
             {/* RemoveLabMcq resolves the lab id from the route params. */}
-            <RemoveLabMcq mcqId={qid} />
+            {!readOnly && <RemoveLabMcq mcqId={qid} />}
           </span>
         </div>
       )
@@ -153,3 +156,9 @@ export const columns: ColumnDef<MCQTableType>[] = [
     enableHiding: false,
   },
 ]
+
+/** Default admin/superadmin columns (with edit + remove actions). */
+export const columns: ColumnDef<MCQTableType>[] = getLabMcqColumns()
+
+/** Pre-built read-only columns for the staff mirror pages. */
+export const readonlyColumns: ColumnDef<MCQTableType>[] = getLabMcqColumns(true)

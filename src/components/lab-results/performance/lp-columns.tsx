@@ -8,7 +8,13 @@ import { textFilterFn } from "@/components/data-tables/topic-subtopic-filters"
 import type { LabQuestionResultType } from "@/schemas/lab-schema"
 import LPView from "@/components/lab-results/performance/lp-view"
 
-export const lpColumns: ColumnDef<LabQuestionResultType>[] = [
+/**
+ * Column factory for the lab performance table.
+ *
+ * @param basePath section base for the drill-down ("/admin" default,
+ *                 "/staff" on the read-only staff mirror pages).
+ */
+export const getLabPerformanceColumns = (basePath = '/admin'): ColumnDef<LabQuestionResultType>[] => [
   {
     accessorKey: "title",
     header: ({ column }) => (
@@ -183,7 +189,7 @@ export const lpColumns: ColumnDef<LabQuestionResultType>[] = [
       return (
         <div className="flex items-center">
           <span className="flex gap-2">
-            <LPView qdata={{ lid, qid }} />
+            <LPView qdata={{ lid, qid, basePath }} />
           </span>
         </div>
       )
@@ -191,3 +197,9 @@ export const lpColumns: ColumnDef<LabQuestionResultType>[] = [
     enableSorting: false,
   },
 ]
+
+/** Default admin/superadmin performance columns. */
+export const lpColumns: ColumnDef<LabQuestionResultType>[] = getLabPerformanceColumns()
+
+/** Pre-built read-only columns for the staff mirror pages (drill-down stays in /staff). */
+export const staffLpColumns: ColumnDef<LabQuestionResultType>[] = getLabPerformanceColumns('/staff')

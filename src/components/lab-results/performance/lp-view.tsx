@@ -12,7 +12,9 @@ import {
 
 type qdata = {
     lid: string,
-    qid: string
+    qid: string,
+    /** Section base — "/admin" (default), "/staff" etc. for the mirror pages. */
+    basePath?: string
 }
 
 /**
@@ -21,12 +23,13 @@ type qdata = {
  */
 const LPView = ({ qdata }: { qdata: qdata }) => {
     const router = useRouter()
+    const basePath = qdata.basePath ?? '/admin'
     return (
         <>
             <TooltipProvider>
                 <Tooltip >
                     <TooltipTrigger asChild>
-                        <Button variant='outline' size='icon' className="border-orange-500 bg-transparent hover:bg-orange-700/10" onClick={() => { router.push(`/admin/labs/${qdata.lid}/performance/${qdata.qid}`) }}>
+                        <Button variant='outline' size='icon' className="border-orange-500 bg-transparent hover:bg-orange-700/10" onClick={() => { router.push(`${basePath}/labs/${qdata.lid}/performance/${qdata.qid}`) }}>
                             <Users className="size-5 bg-transparent text-orange-500" />
                         </Button>
                     </TooltipTrigger>

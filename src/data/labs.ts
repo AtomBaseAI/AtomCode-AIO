@@ -40,7 +40,16 @@ export const getLabs = async () => {
 
 export const getLabById = async (id: string) => {
     try {
-        return await db.lab.findUnique({ where: { id } });
+        // _count included for the lab overview pages (admin/staff mirrors);
+        // additive for every other consumer.
+        return await db.lab.findUnique({
+            where: { id },
+            include: {
+                _count: {
+                    select: { userLabs: true, codeQuestions: true, mcqQuestions: true },
+                },
+            },
+        });
     } catch {
         return null;
     }

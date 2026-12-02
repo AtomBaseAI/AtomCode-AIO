@@ -5,6 +5,14 @@ import Sidebar from "@/components/sidebar";
 import Topbar from "@/components/topbar";
 import React from "react";
 
+// Every page under this shell depends on the session (auth() -> headers())
+// and live Prisma data. Opt the whole /admin segment out of static
+// prerendering so `next build` never attempts a static pass — this fixes
+// "Dynamic server usage: Route /admin/results couldn't be rendered
+// statically because it used `headers`" (DYNAMIC_SERVER_USAGE) errors during
+// deployment builds and guarantees fresh, session-aware rendering.
+export const dynamic = "force-dynamic";
+
 /**
  * Admin shell — same chrome as the super admin panel. The edge proxy
  * already restricts /admin/* to role "admin"; this layout re-checks server
