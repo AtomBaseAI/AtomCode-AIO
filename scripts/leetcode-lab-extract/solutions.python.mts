@@ -1735,4 +1735,894 @@ class Solution:
 
         return build(1, n)
 `,
+
+  /* ══════════════ Apple / Amazon / Meta / Zoho additions ══════════════ */
+
+  "balanced-binary-tree": `
+class Solution:
+    def isBalanced(self, root):
+        def height(node):
+            if node is None:
+                return 0
+            left = height(node.left)
+            right = height(node.right)
+            if left < 0 or right < 0 or abs(left - right) > 1:
+                return -1
+            return 1 + max(left, right)
+
+        return height(root) != -1
+`,
+  "convert-sorted-array-to-binary-search-tree": `
+class Solution:
+    def sortedArrayToBST(self, nums):
+        def build(lo, hi):
+            if lo > hi:
+                return None
+            mid = (lo + hi + 1) // 2
+            node = TreeNode(nums[mid])
+            node.left = build(lo, mid - 1)
+            node.right = build(mid + 1, hi)
+            return node
+
+        return build(0, len(nums) - 1)
+`,
+  "construct-binary-tree-from-preorder-and-inorder-traversal": `
+class Solution:
+    def buildTree(self, preorder, inorder):
+        idx = {val: i for i, val in enumerate(inorder)}
+        self.pre = 0
+
+        def build(lo, hi):
+            if lo > hi:
+                return None
+            root_val = preorder[self.pre]
+            self.pre += 1
+            node = TreeNode(root_val)
+            mid = idx[root_val]
+            node.left = build(lo, mid - 1)
+            node.right = build(mid + 1, hi)
+            return node
+
+        return build(0, len(inorder) - 1)
+`,
+  "valid-number": `
+class Solution:
+    def isNumber(self, s):
+        s = s.strip()
+        if not s:
+            return False
+
+        def valid_int(t):
+            if not t:
+                return False
+            if t[0] in '+-':
+                t = t[1:]
+            return t.isdigit() and len(t) > 0
+
+        def valid_decimal(t):
+            if not t:
+                return False
+            if t[0] in '+-':
+                t = t[1:]
+            if t.count('.') > 1:
+                return False
+            intpart, _, frac = t.partition('.')
+            if intpart == '' and frac == '':
+                return False
+            digits = intpart + frac
+            return digits.isdigit() and digits != ''
+
+        lower = s.lower()
+        if 'e' in lower:
+            base, _, exp = lower.partition('e')
+            if 'e' in exp or not valid_int(exp):
+                return False
+            if '.' in base:
+                return valid_decimal(base)
+            return valid_int(base)
+        if '.' in s:
+            return valid_decimal(s)
+        return valid_int(s)
+`,
+  "flatten-binary-tree-to-linked-list": `
+class Solution:
+    def flatten(self, root):
+        cur = root
+        while cur:
+            if cur.left:
+                pred = cur.left
+                while pred.right:
+                    pred = pred.right
+                pred.right = cur.right
+                cur.right = cur.left
+                cur.left = None
+            cur = cur.right
+`,
+  "best-time-to-buy-and-sell-stock": `
+class Solution:
+    def maxProfit(self, prices):
+        best = 0
+        lowest = prices[0] if prices else 0
+        for p in prices:
+            if p < lowest:
+                lowest = p
+            elif p - lowest > best:
+                best = p - lowest
+        return best
+`,
+  "decode-string": `
+class Solution:
+    def decodeString(self, s):
+        stack = []
+        cur = ""
+        num = 0
+        for ch in s:
+            if ch.isdigit():
+                num = num * 10 + int(ch)
+            elif ch == '[':
+                stack.append((cur, num))
+                cur = ""
+                num = 0
+            elif ch == ']':
+                prev, k = stack.pop()
+                cur = prev + cur * k
+            else:
+                cur += ch
+        return cur
+`,
+  "number-of-islands": `
+class Solution:
+    def numIslands(self, grid):
+        rows, cols = len(grid), len(grid[0])
+        count = 0
+        for r in range(rows):
+            for c in range(cols):
+                if grid[r][c] == '1':
+                    count += 1
+                    stack = [(r, c)]
+                    grid[r][c] = '0'
+                    while stack:
+                        cr, cc = stack.pop()
+                        for nr, nc in ((cr + 1, cc), (cr - 1, cc), (cr, cc + 1), (cr, cc - 1)):
+                            if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == '1':
+                                grid[nr][nc] = '0'
+                                stack.append((nr, nc))
+        return count
+`,
+  "move-zeroes": `
+class Solution:
+    def moveZeroes(self, nums):
+        insert = 0
+        for n in nums:
+            if n != 0:
+                nums[insert] = n
+                insert += 1
+        for i in range(insert, len(nums)):
+            nums[i] = 0
+`,
+  "sort-even-and-odd-indices-independently": `
+class Solution:
+    def sortEvenOdd(self, nums):
+        evens = sorted(nums[0::2])
+        odds = sorted(nums[1::2], reverse=True)
+        out = []
+        for i in range(len(nums)):
+            out.append(evens[i // 2] if i % 2 == 0 else odds[i // 2])
+        return out
+`,
+  "compare-version-numbers": `
+class Solution:
+    def compareVersion(self, version1, version2):
+        parts1 = [int(p) for p in version1.split('.')]
+        parts2 = [int(p) for p in version2.split('.')]
+        n = max(len(parts1), len(parts2))
+        for i in range(n):
+            a = parts1[i] if i < len(parts1) else 0
+            b = parts2[i] if i < len(parts2) else 0
+            if a < b:
+                return -1
+            if a > b:
+                return 1
+        return 0
+`,
+  "largest-number": `
+class Solution:
+    def largestNumber(self, nums):
+        from functools import cmp_to_key
+        strs = [str(n) for n in nums]
+        strs.sort(key=cmp_to_key(
+            lambda a, b: -1 if a + b > b + a else (1 if a + b < b + a else 0)
+        ))
+        out = "".join(strs)
+        return "0" if out and out[0] == '0' else out
+`,
+  "rotate-array": `
+class Solution:
+    def rotate(self, nums, k):
+        n = len(nums)
+        k %= n
+        nums[:] = nums[n - k:] + nums[:n - k]
+`,
+  "excel-sheet-column-number": `
+class Solution:
+    def titleToNumber(self, columnTitle):
+        out = 0
+        for ch in columnTitle:
+            out = out * 26 + (ord(ch) - ord('A') + 1)
+        return out
+`,
+  "find-winner-on-a-tic-tac-toe-game": `
+class Solution:
+    def tictactoe(self, moves):
+        board = [[None] * 3 for _ in range(3)]
+        for i, (r, c) in enumerate(moves):
+            board[r][c] = i % 2
+        lines = []
+        for i in range(3):
+            lines.append([(i, 0), (i, 1), (i, 2)])
+            lines.append([(0, i), (1, i), (2, i)])
+        lines.append([(0, 0), (1, 1), (2, 2)])
+        lines.append([(0, 2), (1, 1), (2, 0)])
+        for line in lines:
+            vals = [board[r][c] for r, c in line]
+            if vals[0] is not None and vals[0] == vals[1] == vals[2]:
+                return "A" if vals[0] == 0 else "B"
+        if len(moves) == 9:
+            return "Draw"
+        return "Pending"
+`,
+  "remove-all-occurrences-of-a-substring": `
+class Solution:
+    def removeOccurrences(self, s, part):
+        while part in s:
+            s = s.replace(part, "", 1)
+        return s
+`,
+  "word-pattern": `
+class Solution:
+    def wordPattern(self, pattern, s):
+        words = s.split()
+        if len(pattern) != len(words):
+            return False
+        p2w = {}
+        w2p = {}
+        for p, w in zip(pattern, words):
+            if p2w.setdefault(p, w) != w or w2p.setdefault(w, p) != p:
+                return False
+        return True
+`,
+  "non-overlapping-intervals": `
+class Solution:
+    def eraseOverlapIntervals(self, intervals):
+        intervals.sort(key=lambda x: x[1])
+        removed = 0
+        end = float('-inf')
+        for start, finish in intervals:
+            if start >= end:
+                end = finish
+            else:
+                removed += 1
+        return removed
+`,
+  "replace-elements-with-greatest-element-on-right-side": `
+class Solution:
+    def replaceElements(self, arr):
+        best = -1
+        for i in range(len(arr) - 1, -1, -1):
+            current = arr[i]
+            arr[i] = best
+            if current > best:
+                best = current
+        return arr
+`,
+  "happy-number": `
+class Solution:
+    def isHappy(self, n):
+        seen = set()
+        while n != 1 and n not in seen:
+            seen.add(n)
+            n = sum(int(d) ** 2 for d in str(n))
+        return n == 1
+`,
+  "basic-calculator-ii": `
+class Solution:
+    def calculate(self, s):
+        stack = []
+        num = 0
+        op = '+'
+        for i, ch in enumerate(s):
+            if ch.isdigit():
+                num = num * 10 + int(ch)
+            if (not ch.isdigit() and not ch.isspace()) or i == len(s) - 1:
+                if op == '+':
+                    stack.append(num)
+                elif op == '-':
+                    stack.append(-num)
+                elif op == '*':
+                    stack.append(stack.pop() * num)
+                else:
+                    top = stack.pop()
+                    stack.append(int(top / num))
+                op = ch
+                num = 0
+        return sum(stack)
+`,
+  "best-time-to-buy-and-sell-stock-ii": `
+class Solution:
+    def maxProfit(self, prices):
+        out = 0
+        for i in range(1, len(prices)):
+            if prices[i] > prices[i - 1]:
+                out += prices[i] - prices[i - 1]
+        return out
+`,
+  "product-of-array-except-self": `
+class Solution:
+    def productExceptSelf(self, nums):
+        n = len(nums)
+        out = [1] * n
+        left = 1
+        for i in range(n):
+            out[i] = left
+            left *= nums[i]
+        right = 1
+        for i in range(n - 1, -1, -1):
+            out[i] *= right
+            right *= nums[i]
+        return out
+`,
+  "find-the-duplicate-number": `
+class Solution:
+    def findDuplicate(self, nums):
+        slow = fast = nums[0]
+        while True:
+            slow = nums[slow]
+            fast = nums[nums[fast]]
+            if slow == fast:
+                break
+        slow = nums[0]
+        while slow != fast:
+            slow = nums[slow]
+            fast = nums[fast]
+        return slow
+`,
+  "partition-equal-subset-sum": `
+class Solution:
+    def canPartition(self, nums):
+        total = sum(nums)
+        if total % 2:
+            return False
+        target = total // 2
+        dp = [False] * (target + 1)
+        dp[0] = True
+        for n in nums:
+            for t in range(target, n - 1, -1):
+                if dp[t - n]:
+                    dp[t] = True
+        return dp[target]
+`,
+  "merge-strings-alternately": `
+class Solution:
+    def mergeAlternately(self, word1, word2):
+        out = []
+        for a, b in zip(word1, word2):
+            out.append(a)
+            out.append(b)
+        if len(word1) > len(word2):
+            out.append(word1[len(word2):])
+        else:
+            out.append(word2[len(word1):])
+        return "".join(out)
+`,
+  "shuffle-the-array": `
+class Solution:
+    def shuffle(self, nums, n):
+        out = []
+        for i in range(n):
+            out.append(nums[i])
+            out.append(nums[i + n])
+        return out
+`,
+  "reverse-vowels-of-a-string": `
+class Solution:
+    def reverseVowels(self, s):
+        vowels = set('aeiouAEIOU')
+        chars = list(s)
+        i, j = 0, len(chars) - 1
+        while i < j:
+            if chars[i] not in vowels:
+                i += 1
+            elif chars[j] not in vowels:
+                j -= 1
+            else:
+                chars[i], chars[j] = chars[j], chars[i]
+                i += 1
+                j -= 1
+        return "".join(chars)
+`,
+  "integer-to-english-words": `
+class Solution:
+    def numberToWords(self, num):
+        if num == 0:
+            return "Zero"
+        below20 = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven",
+                   "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen",
+                   "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen",
+                   "Nineteen"]
+        tens = ["", "Ten", "Twenty", "Thirty", "Forty", "Fifty", "Sixty",
+                "Seventy", "Eighty", "Ninety"]
+
+        def helper(n):
+            if n == 0:
+                return []
+            if n < 20:
+                return [below20[n]]
+            if n < 100:
+                return [tens[n // 10]] + helper(n % 10)
+            if n < 1000:
+                return [below20[n // 100], "Hundred"] + helper(n % 100)
+            for value, name in ((10 ** 9, "Billion"), (10 ** 6, "Million"), (10 ** 3, "Thousand")):
+                if n >= value:
+                    return helper(n // value) + [name] + helper(n % value)
+            return []
+
+        return " ".join(helper(num))
+`,
+  "word-search-ii": `
+class Solution:
+    def findWords(self, board, words):
+        trie = {}
+        for w in words:
+            node = trie
+            for ch in w:
+                node = node.setdefault(ch, {})
+            node['$'] = w
+        found = []
+        rows, cols = len(board), len(board[0])
+
+        def dfs(r, c, node):
+            ch = board[r][c]
+            nxt = node.get(ch)
+            if nxt is None:
+                return
+            word = nxt.pop('$', None)
+            if word is not None:
+                found.append(word)
+            board[r][c] = '#'
+            for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nr, nc = r + dr, c + dc
+                if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] != '#':
+                    dfs(nr, nc, nxt)
+            board[r][c] = ch
+            if not nxt:
+                node.pop(ch)
+
+        for r in range(rows):
+            for c in range(cols):
+                dfs(r, c, trie)
+        return found
+`,
+  "diagonal-traverse": `
+class Solution:
+    def findDiagonalOrder(self, mat):
+        if not mat or not mat[0]:
+            return []
+        rows, cols = len(mat), len(mat[0])
+        out = []
+        for d in range(rows + cols - 1):
+            diag = []
+            r = d if d < rows else rows - 1
+            c = d - r
+            while r >= 0 and c < cols:
+                diag.append(mat[r][c])
+                r -= 1
+                c += 1
+            # even diagonals travel DOWN-left (already bottom-up), odd travel UP-right
+            if d % 2 == 1:
+                diag.reverse()
+            out.extend(diag)
+        return out
+`,
+  "single-number": `
+class Solution:
+    def singleNumber(self, nums):
+        out = 0
+        for n in nums:
+            out ^= n
+        return out
+`,
+  "add-to-array-form-of-integer": `
+class Solution:
+    def addToArrayForm(self, num, k):
+        out = []
+        i = len(num) - 1
+        carry = k
+        while i >= 0 or carry > 0:
+            if i >= 0:
+                carry += num[i]
+                i -= 1
+            out.append(carry % 10)
+            carry //= 10
+        return out[::-1]
+`,
+  "longest-consecutive-sequence": `
+class Solution:
+    def longestConsecutive(self, nums):
+        numset = set(nums)
+        best = 0
+        for n in numset:
+            if n - 1 in numset:
+                continue
+            length = 1
+            while n + length in numset:
+                length += 1
+            best = max(best, length)
+        return best
+`,
+  "maximum-population-year": `
+class Solution:
+    def maximumPopulation(self, logs):
+        delta = [0] * 101
+        for birth, death in logs:
+            delta[birth - 1950] += 1
+            delta[death - 1950] -= 1
+        best_year = 1950
+        best = 0
+        cur = 0
+        for i in range(101):
+            cur += delta[i]
+            if cur > best:
+                best = cur
+                best_year = 1950 + i
+        return best_year
+`,
+  "asteroid-collision": `
+class Solution:
+    def asteroidCollision(self, asteroids):
+        stack = []
+        for a in asteroids:
+            while stack and a < 0 < stack[-1]:
+                if stack[-1] == -a:
+                    stack.pop()
+                    break
+                elif stack[-1] < -a:
+                    stack.pop()
+                    continue
+                else:
+                    break
+            else:
+                stack.append(a)
+        return stack
+`,
+  "reverse-only-letters": `
+class Solution:
+    def reverseOnlyLetters(self, s):
+        chars = list(s)
+        i, j = 0, len(chars) - 1
+        while i < j:
+            if not chars[i].isalpha():
+                i += 1
+            elif not chars[j].isalpha():
+                j -= 1
+            else:
+                chars[i], chars[j] = chars[j], chars[i]
+                i += 1
+                j -= 1
+        return "".join(chars)
+`,
+  "minimum-time-difference": `
+class Solution:
+    def findMinDifference(self, timePoints):
+        minutes = sorted(int(t[:2]) * 60 + int(t[3:]) for t in timePoints)
+        best = 24 * 60 - minutes[-1] + minutes[0]
+        for i in range(1, len(minutes)):
+            if minutes[i] - minutes[i - 1] < best:
+                best = minutes[i] - minutes[i - 1]
+        return best
+`,
+  "coin-change": `
+class Solution:
+    def coinChange(self, coins, amount):
+        INF = float('inf')
+        dp = [0] + [INF] * amount
+        for a in range(1, amount + 1):
+            for c in coins:
+                if c <= a and dp[a - c] + 1 < dp[a]:
+                    dp[a] = dp[a - c] + 1
+        return dp[amount] if dp[amount] != INF else -1
+`,
+  "longest-increasing-subsequence": `
+class Solution:
+    def lengthOfLIS(self, nums):
+        import bisect
+        tails = []
+        for n in nums:
+            i = bisect.bisect_left(tails, n)
+            if i == len(tails):
+                tails.append(n)
+            else:
+                tails[i] = n
+        return len(tails)
+`,
+  "word-break": `
+class Solution:
+    def wordBreak(self, s, wordDict):
+        words = set(wordDict)
+        dp = [True] + [False] * len(s)
+        for i in range(1, len(s) + 1):
+            for j in range(i):
+                if dp[j] and s[j:i] in words:
+                    dp[i] = True
+                    break
+        return dp[len(s)]
+`,
+  "find-triangular-sum-of-an-array": `
+class Solution:
+    def triangularSum(self, nums):
+        cur = list(nums)
+        while len(cur) > 1:
+            cur = [(cur[i] + cur[i + 1]) % 10 for i in range(len(cur) - 1)]
+        return cur[0]
+`,
+  "reverse-words-in-a-string": `
+class Solution:
+    def reverseWords(self, s):
+        return " ".join(reversed(s.split()))
+`,
+  "house-robber": `
+class Solution:
+    def rob(self, nums):
+        take = skip = 0
+        for n in nums:
+            take, skip = skip + n, max(take, skip)
+        return max(take, skip)
+`,
+  "find-the-winner-of-the-circular-game": `
+class Solution:
+    def findTheWinner(self, n, k):
+        winner = 0
+        for i in range(1, n + 1):
+            winner = (winner + k) % i
+        return winner + 1
+`,
+  "middle-of-the-linked-list": `
+class Solution:
+    def middleNode(self, head):
+        slow = fast = head
+        while fast and fast.next:
+            slow = slow.next
+            fast = fast.next.next
+        return slow
+`,
+  "remove-all-adjacent-duplicates-in-string": `
+class Solution:
+    def removeDuplicates(self, s):
+        stack = []
+        for ch in s:
+            if stack and stack[-1] == ch:
+                stack.pop()
+            else:
+                stack.append(ch)
+        return "".join(stack)
+`,
+  "isomorphic-strings": `
+class Solution:
+    def isIsomorphic(self, s, t):
+        if len(s) != len(t):
+            return False
+        s2t = {}
+        t2s = {}
+        for a, b in zip(s, t):
+            if s2t.setdefault(a, b) != b or t2s.setdefault(b, a) != a:
+                return False
+        return True
+`,
+  "binary-search": `
+class Solution:
+    def search(self, nums, target):
+        lo, hi = 0, len(nums) - 1
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            if nums[mid] == target:
+                return mid
+            if nums[mid] < target:
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        return -1
+`,
+  "cinema-seat-allocation": `
+class Solution:
+    def maxNumberOfFamilies(self, n, reservedSeats):
+        from collections import defaultdict
+        reserved = defaultdict(set)
+        for r, c in reservedSeats:
+            reserved[r].add(c)
+        count = (n - len(reserved)) * 2
+        for cols in reserved.values():
+            left = not (cols & {2, 3, 4, 5})
+            mid = not (cols & {4, 5, 6, 7})
+            right = not (cols & {6, 7, 8, 9})
+            if left and right:
+                count += 2
+            elif left or mid or right:
+                count += 1
+        return count
+`,
+  "palindrome-linked-list": `
+class Solution:
+    def isPalindrome(self, head):
+        vals = []
+        node = head
+        while node:
+            vals.append(node.val)
+            node = node.next
+        return vals == vals[::-1]
+`,
+  "remove-k-digits": `
+class Solution:
+    def removeKdigits(self, num, k):
+        stack = []
+        for ch in num:
+            while k and stack and stack[-1] > ch:
+                stack.pop()
+                k -= 1
+            stack.append(ch)
+        if k:
+            stack = stack[:len(stack) - k]
+        out = "".join(stack).lstrip('0')
+        return out if out else "0"
+`,
+  "first-unique-character-in-a-string": `
+class Solution:
+    def firstUniqChar(self, s):
+        from collections import Counter
+        counts = Counter(s)
+        for i, ch in enumerate(s):
+            if counts[ch] == 1:
+                return i
+        return -1
+`,
+  "the-latest-time-to-catch-a-bus": `
+class Solution:
+    def latestTimeCatchTheBus(self, buses, passengers, capacity):
+        buses.sort()
+        passengers.sort()
+        pas_set = set(passengers)
+        j = 0
+        cap = 0
+        last_boarded = None
+        for b in buses:
+            cap = 0
+            while j < len(passengers) and passengers[j] <= b and cap < capacity:
+                last_boarded = passengers[j]
+                j += 1
+                cap += 1
+        if cap < capacity:
+            t = buses[-1]
+            while t in pas_set:
+                t -= 1
+            return t
+        t = last_boarded
+        while t in pas_set:
+            t -= 1
+        return t
+`,
+  "excel-sheet-column-title": `
+class Solution:
+    def convertToTitle(self, columnNumber):
+        out = []
+        while columnNumber > 0:
+            columnNumber -= 1
+            out.append(chr(ord('A') + columnNumber % 26))
+            columnNumber //= 26
+        return "".join(reversed(out))
+`,
+  "maximum-sum-of-an-hourglass": `
+class Solution:
+    def maxSum(self, grid):
+        rows, cols = len(grid), len(grid[0])
+        best = 0
+        for r in range(rows - 2):
+            for c in range(cols - 2):
+                top = sum(grid[r][c:c + 3])
+                mid = grid[r + 1][c + 1]
+                bottom = sum(grid[r + 2][c:c + 3])
+                if top + mid + bottom > best:
+                    best = top + mid + bottom
+        return best
+`,
+  "minimum-depth-of-binary-tree": `
+class Solution:
+    def minDepth(self, root):
+        if root is None:
+            return 0
+        if root.left is None:
+            return 1 + self.minDepth(root.right)
+        if root.right is None:
+            return 1 + self.minDepth(root.left)
+        return 1 + min(self.minDepth(root.left), self.minDepth(root.right))
+`,
+  "convert-sorted-list-to-binary-search-tree": `
+class Solution:
+    def sortedListToBST(self, head):
+        vals = []
+        node = head
+        while node:
+            vals.append(node.val)
+            node = node.next
+
+        def build(lo, hi):
+            if lo > hi:
+                return None
+            mid = (lo + hi + 1) // 2
+            node = TreeNode(vals[mid])
+            node.left = build(lo, mid - 1)
+            node.right = build(mid + 1, hi)
+            return node
+
+        return build(0, len(vals) - 1)
+`,
+  "binary-tree-level-order-traversal-ii": `
+class Solution:
+    def levelOrderBottom(self, root):
+        out = []
+        if root is None:
+            return out
+        queue = [root]
+        while queue:
+            level = []
+            nxt = []
+            for node in queue:
+                level.append(node.val)
+                if node.left:
+                    nxt.append(node.left)
+                if node.right:
+                    nxt.append(node.right)
+            out.append(level)
+            queue = nxt
+        return out[::-1]
+`,
+  "permutation-sequence": `
+class Solution:
+    def getPermutation(self, n, k):
+        import math
+        digits = [str(i) for i in range(1, n + 1)]
+        k -= 1
+        out = []
+        while digits:
+            f = math.factorial(len(digits) - 1)
+            out.append(digits.pop(k // f))
+            k %= f
+        return "".join(out)
+`,
+  "gray-code": `
+class Solution:
+    def grayCode(self, n):
+        res = [0]
+        for i in range(n):
+            res += [r | (1 << i) for r in reversed(res)]
+        return res
+`,
+  "scramble-string": `
+class Solution:
+    def isScramble(self, s1, s2):
+        from functools import lru_cache
+
+        @lru_cache(maxsize=None)
+        def solve(a, b):
+            if a == b:
+                return True
+            if sorted(a) != sorted(b):
+                return False
+            n = len(a)
+            for i in range(1, n):
+                if solve(a[:i], b[:i]) and solve(a[i:], b[i:]):
+                    return True
+                if solve(a[:i], b[n - i:]) and solve(a[i:], b[:n - i]):
+                    return True
+            return False
+
+        return solve(s1, s2)
+`,
 };

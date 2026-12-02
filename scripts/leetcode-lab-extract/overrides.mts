@@ -63,6 +63,21 @@ export const SLUG_OVERRIDES: Record<string, SlugOverride> = {
     outDesc:
       "the recovered tree as a level-order JSON array (the function swaps the two wrong nodes in place)",
   },
+  "flatten-binary-tree-to-linked-list": {
+    outPy: "_out = _serialize_tree(_args[0])",
+    outDesc:
+      "the flattened tree as a level-order JSON array (the linked list runs through the right pointers; every left child is null)",
+  },
+  "move-zeroes": {
+    outPy: VOID_FIRST_ARG,
+    outDesc:
+      "the final nums array as a JSON array (non-zeros keep their relative order, zeros move to the end in place)",
+  },
+  "rotate-array": {
+    outPy: VOID_FIRST_ARG,
+    outDesc:
+      "the final nums array as a JSON array (rotated to the right by k steps in place)",
+  },
 
   // ── count + in-place mutation: print [k, first k elements] ────────────
   // LeetCode accepts the retained elements in any order — verification
@@ -102,6 +117,7 @@ export const SLUG_OVERRIDES: Record<string, SlugOverride> = {
   "substring-with-concatenation-of-all-words": { canonical: true },
   "n-queens": { canonical: true },
   "unique-binary-search-trees-ii": { canonical: true },
+  "word-search-ii": { canonical: true },
 };
 
 /**

@@ -42,9 +42,11 @@ import { config as dotenvConfig } from "dotenv";
 
 import {
   buildDriverProgram,
+  downloadImage,
   extractConstraints,
   extractExamples,
   extractFollowUp,
+  extractImageUrls,
   fetchLeetCodeQuestions,
   htmlToText,
   jsonEqual,
@@ -53,6 +55,10 @@ import {
   parseLcOutput,
   parseExampleInput,
   parsePySignature,
+  referenceImagesSection,
+  sleep,
+  uploadImageToImageKit,
+  uploadUrlToImageKit,
   type LeetCodeQuestion,
   type PySignature,
 } from "./lib.mts";
@@ -66,6 +72,12 @@ dotenvConfig({ override: true });
 const SCRIPT_DIR = import.meta.dir;
 const CACHE_DIR = path.join(SCRIPT_DIR, ".cache");
 const WORK_DIR = path.join(SCRIPT_DIR, ".work");
+// Reference-image caches: raw downloaded bytes + slug→ImageKit-URL mapping.
+const IMG_RAW_DIR = path.join(CACHE_DIR, "images", "raw");
+const IMG_UPLOAD_INDEX = path.join(CACHE_DIR, "images", "uploaded.json");
+
+/** Description placeholder replaced by the real ImageKit URLs after upload. */
+const REF_IMAGES_MARKER = "@@LC_REF_IMAGES@@";
 
 /* ── CLI ─────────────────────────────────────────────────────────────── */
 
@@ -110,6 +122,10 @@ interface BuildOutcome {
   program: string;
   description: string;
   inputConstraints: string;
+  /** Illustration URLs found in the original LeetCode HTML (document order). */
+  lcImageUrls: string[];
+  /** Primary reference image (first ImageKit CDN URL) — null when none. */
+  referenceimg: string | null;
 }
 
 /* ── helpers ─────────────────────────────────────────────────────────── */
@@ -144,7 +160,8 @@ function buildDescription(
   constraints: string,
   followUp: string,
   driver: { inputFormatLines: string[]; outputFormatLine: string },
-  canonical: boolean
+  canonical: boolean,
+  refImageCount: number
 ): string {
   const parts: string[] = [];
   parts.push(statement.trim());
@@ -162,6 +179,12 @@ function buildDescription(
   }
   if (followUp) {
     parts.push(`Follow-up: ${followUp}`);
+  }
+
+  if (refImageCount > 0) {
+    // Replaced with the real ImageKit CDN links by the image stage below —
+    // uploads must finish before the description can reference them.
+    parts.push(REF_IMAGES_MARKER);
   }
 
   const protocol: string[] = [
@@ -203,6 +226,8 @@ async function buildQuestion(
     program: "",
     description: "",
     inputConstraints: "",
+    lcImageUrls: [],
+    referenceimg: null,
   });
 
   if (q.isPaidOnly) return fail("premium (paid) question");
@@ -363,7 +388,8 @@ async function buildQuestion(
     constraints,
     followUp,
     driver,
-    override.canonical ?? false
+    override.canonical ?? false,
+    extractImageUrls(content).length
   );
 
   return {
@@ -380,7 +406,124 @@ async function buildQuestion(
     program,
     description,
     inputConstraints: constraints,
+    lcImageUrls: extractImageUrls(content),
+    referenceimg: null,
   };
+}
+
+/* ── reference-image pipeline ────────────────────────────────────────── */
+
+interface UploadIndex {
+  [key: string]: string; // "<slug>#<idx>" → ImageKit CDN URL
+}
+
+async function loadUploadIndex(): Promise<UploadIndex> {
+  try {
+    return JSON.parse(await readFile(IMG_UPLOAD_INDEX, "utf8")) as UploadIndex;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Materialize every ready question's illustrations:
+ *   1. download the original LeetCode asset (disk-cached bytes)
+ *   2. upload to ImageKit at the deterministic path (disk-cached URL)
+ *   3. swap the description marker for a "Reference images" link section
+ *      and store the first URL as the question's primary referenceimg.
+ *
+ * Never throws: a failing image keeps the ORIGINAL LeetCode URL so the
+ * question still renders (next/image allows arbitrary https hosts) and a
+ * warning is logged.
+ */
+async function seedImages(ready: BuildOutcome[]): Promise<void> {
+  const withImages = ready.filter((r) => r.lcImageUrls.length > 0);
+  if (withImages.length === 0) {
+    console.log("[images] no reference images to process");
+    return;
+  }
+  await mkdir(IMG_RAW_DIR, { recursive: true });
+  const uploaded = await loadUploadIndex();
+  let downloaded = 0;
+  let uploadCalls = 0;
+  let fallbacks = 0;
+
+  for (const outcome of withImages) {
+    const cdnUrls: string[] = [];
+    for (let i = 0; i < outcome.lcImageUrls.length; i++) {
+      const url = outcome.lcImageUrls[i];
+      const key = `${outcome.slug}#${i}`;
+      try {
+        if (uploaded[key]) {
+          cdnUrls.push(uploaded[key]);
+          continue;
+        }
+        const folder = `/atomcode/code-questions/leetcode/${outcome.slug}`;
+        let fileName = "";
+        let data: Uint8Array | null = null;
+        let mime = "image/png";
+        let viaUrl = false;
+        try {
+          const img = await downloadImage(url, IMG_RAW_DIR);
+          if (!img.fromCache) downloaded += 1;
+          data = img.data;
+          mime = img.mime;
+        } catch (err) {
+          // Cannot fetch bytes locally (host rate-limits the sandbox, etc.)
+          // → ask ImageKit to pull the url itself.
+          viaUrl = true;
+          console.warn(
+            `  [images] ${outcome.slug} img${i}: local download failed (${message(err)}) — uploading via ImageKit fetch-url`
+          );
+        }
+        const sub = mime.split("/")[1] ?? "png";
+        const ext = mime === "image/jpeg" ? "jpg" : sub === "svg+xml" ? "svg" : sub || "png";
+        fileName = `lc-${outcome.slug}-img${i}.${ext}`;
+        const cdnUrl = viaUrl
+          ? await uploadUrlToImageKit(url, fileName, folder, [
+              "atomcode",
+              "code-question",
+              "leetcode-lab",
+              `leetcode:${outcome.slug}`,
+            ])
+          : await uploadImageToImageKit(data!, mime, fileName, folder, [
+              "atomcode",
+              "code-question",
+              "leetcode-lab",
+              `leetcode:${outcome.slug}`,
+            ]);
+        uploadCalls += 1;
+        uploaded[key] = cdnUrl;
+        cdnUrls.push(cdnUrl);
+        // gentle pacing — stay friendly to both endpoints
+        await sleep(80 + Math.floor(Math.random() * 80));
+      } catch (err) {
+        fallbacks += 1;
+        console.warn(
+          `  [images] ${outcome.slug} img${i}: ${message(err)} — falling back to the original LeetCode URL`
+        );
+        cdnUrls.push(url);
+      }
+    }
+
+    // Swap the description placeholder for the real link section.
+    if (outcome.description.includes(REF_IMAGES_MARKER)) {
+      outcome.description = outcome.description.replace(
+        REF_IMAGES_MARKER,
+        referenceImagesSection(cdnUrls)
+      );
+    } else {
+      outcome.description =
+        outcome.description.trimEnd() + "\n\n" + referenceImagesSection(cdnUrls);
+    }
+    outcome.referenceimg = cdnUrls[0] ?? null;
+    console.log(`  [images] ${outcome.slug}: ${cdnUrls.length} image(s) → ${outcome.referenceimg}`);
+  }
+
+  await writeFile(IMG_UPLOAD_INDEX, JSON.stringify(uploaded, null, 2), "utf8");
+  console.log(
+    `[images] processed ${withImages.length} question(s): downloaded=${downloaded} uploaded=${uploadCalls} fallback=${fallbacks}`
+  );
 }
 
 /* ── main ────────────────────────────────────────────────────────────── */
@@ -425,6 +568,8 @@ async function main() {
         program: "",
         description: "",
         inputConstraints: "",
+        lcImageUrls: [],
+        referenceimg: null,
       });
       continue;
     }
@@ -460,6 +605,8 @@ async function main() {
         program: "",
         description: "",
         inputConstraints: "",
+        lcImageUrls: [],
+        referenceimg: null,
       });
     }
   }
@@ -487,6 +634,7 @@ async function main() {
           title: r.title,
           examples: `${r.examplesPassed}/${r.examplesChecked}`,
           testcases: r.testcaseCount,
+          images: r.lcImageUrls.length,
         })),
         skipped: skipped.map((s) => ({ slug: s.slug, reason: s.reason })),
       },
@@ -495,6 +643,9 @@ async function main() {
     ),
     "utf8"
   );
+
+  /* ── reference images: download → ImageKit → description links ───── */
+  await seedImages(ready);
 
   if (DRY_RUN) {
     console.log("[extract] dry-run — no database changes written.");
@@ -595,6 +746,7 @@ async function main() {
         frequency: csvRow.frequency || null,
         acceptanceRate,
         tags: csvRow.topics.join(", "),
+        referenceimg: r.referenceimg,
       };
 
       const existing = await db.codeQuestion.findFirst({

@@ -911,3 +911,244 @@ export function message(err: unknown): string {
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
+
+/* ════════════════════════════════════════════════════════════════════
+ * Reference images (statement illustrations)
+ *
+ * LeetCode question HTML embeds content images on assets.leetcode.com.
+ * The app stores ONE primary image in CodeQuestion.referenceimg (rendered
+ * above the description by the student UI) plus explicit links inside the
+ * description text. To keep assets durable, every image is downloaded and
+ * re-uploaded to the project's ImageKit CDN under a deterministic path:
+ *
+ *   /atomcode/code-questions/leetcode/<slug>/lc-<slug>-img<n>.<ext>
+ *
+ * The path is stable across runs AND across companies (the same slug's
+ * illustration is identical wherever the question is reused), so uploads
+ * are idempotent — re-runs overwrite the same CDN object instead of
+ * piling up duplicates. A disk cache avoids re-downloading/re-uploading.
+ * ════════════════════════════════════════════════════════════════════ */
+
+/** Extract all content-image URLs from question HTML, in document order. */
+export function extractImageUrls(content: string): string[] {
+  const urls: string[] = [];
+  const seen = new Set<string>();
+  for (const tag of content.match(/<img\b[^>]*>/gi) ?? []) {
+    const attr = (name: string): string | null => {
+      const m = new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, "i").exec(tag);
+      return m ? (m[2] ?? m[3] ?? "") : null;
+    };
+    let url = attr("src") ?? "";
+    if (!url) {
+      // srcset fallback — take the first candidate ("url width" pairs).
+      const srcset = attr("srcset");
+      if (srcset) {
+        const first = srcset.split(",")[0]?.trim().split(/\s+/)[0] ?? "";
+        url = first;
+      }
+    }
+    if (!url || url.startsWith("data:")) continue;
+    url = url.replace(/&amp;/g, "&").trim();
+    if (url.startsWith("//")) url = "https:" + url;
+    if (!/^https?:\/\//i.test(url)) continue;
+    if (seen.has(url)) continue;
+    seen.add(url);
+    urls.push(url);
+  }
+  return urls;
+}
+
+const MIME_BY_EXT: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+};
+
+function mimeFromUrl(url: string): string | null {
+  const ext = /\.([a-z0-9]{2,5})(?:\?|$)/i.exec(url)?.[1]?.toLowerCase();
+  return ext ? MIME_BY_EXT[ext] ?? null : null;
+}
+
+function extFromMime(mime: string): string {
+  switch (mime) {
+    case "image/png":
+      return "png";
+    case "image/jpeg":
+      return "jpg";
+    case "image/gif":
+      return "gif";
+    case "image/webp":
+      return "webp";
+    case "image/svg+xml":
+      return "svg";
+    default:
+      return "png";
+  }
+}
+
+export interface DownloadedImage {
+  data: Uint8Array;
+  mime: string;
+  /** Disk-cache path the bytes were read from / written to. */
+  cachedPath: string;
+  fromCache: boolean;
+}
+
+/**
+ * Download one image with a disk cache (bytes never change for a given
+ * URL, so re-runs and company re-seeds skip the network entirely).
+ */
+export async function downloadImage(
+  url: string,
+  cacheDir: string
+): Promise<DownloadedImage> {
+  const { createHash } = await import("node:crypto");
+  const hash = createHash("sha1").update(url).digest("hex").slice(0, 16);
+  const mimeGuess = mimeFromUrl(url) ?? "image/png";
+  const cachedPath = path.join(cacheDir, `${hash}.${extFromMime(mimeGuess)}`);
+  try {
+    const data = await readFile(cachedPath);
+    return { data: new Uint8Array(data), mime: mimeGuess, cachedPath, fromCache: true };
+  } catch {
+    /* miss → fetch */
+  }
+
+  let lastError = "";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+          Referer: "https://leetcode.com",
+        },
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.byteLength === 0) throw new Error("empty body");
+      const mime = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+      const resolved =
+        MIME_BY_EXT[mime] === undefined && !mime.startsWith("image/") ? mimeGuess : mime || mimeGuess;
+      await mkdir(cacheDir, { recursive: true });
+      await writeFile(cachedPath, buf);
+      return { data: buf, mime: resolved, cachedPath, fromCache: false };
+    } catch (err) {
+      lastError = message(err);
+      await sleep(500 * attempt + Math.floor(Math.random() * 300));
+    }
+  }
+  throw new Error(`download failed after 3 attempts: ${lastError}`);
+}
+
+const IMAGEKIT_UPLOAD_URL = "https://upload.imagekit.io/api/v1/files/upload";
+
+/**
+ * Ask ImageKit to fetch a REMOTE url and store it at the deterministic path.
+ * Bypasses local download failures (e.g. hosts that rate-limit the sandbox
+ * IP) because the bytes are fetched by ImageKit's own servers.
+ * Returns the public CDN URL of the uploaded asset.
+ */
+export async function uploadUrlToImageKit(
+  fileUrl: string,
+  fileName: string,
+  folder: string,
+  tags: string[]
+): Promise<string> {
+  const privateKey = process.env.IMAGEKIT_PRIVATE_KEY ?? "";
+  if (!privateKey) {
+    throw new Error("ImageKit not configured (IMAGEKIT_PRIVATE_KEY)");
+  }
+
+  const body = new FormData();
+  body.append("file", fileUrl);
+  body.append("fileName", fileName);
+  body.append("folder", folder);
+  body.append("useUniqueFileName", "false");
+  body.append("overwriteFile", "true");
+  body.append("tags", tags.join(","));
+
+  const auth = Buffer.from(`${privateKey}:`).toString("base64");
+  let lastError = "";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(IMAGEKIT_UPLOAD_URL, {
+        method: "POST",
+        headers: { Authorization: `Basic ${auth}` },
+        body,
+        signal: AbortSignal.timeout(90_000),
+      });
+      const payload = (await res.json().catch(() => null)) as { url?: string; message?: string } | null;
+      if (!res.ok || !payload?.url) {
+        throw new Error(payload?.message ? payload.message : `HTTP ${res.status}`);
+      }
+      return payload.url;
+    } catch (err) {
+      lastError = message(err);
+      await sleep(700 * attempt + Math.floor(Math.random() * 400));
+    }
+  }
+  throw new Error(`ImageKit fetch-url upload failed after 3 attempts: ${lastError}`);
+}
+
+/**
+ * Upload one image to ImageKit at a DETERMINISTIC path (overwrite mode) so
+ * repeated runs and multiple companies reuse the same CDN URL.
+ * Returns the public CDN URL of the uploaded asset.
+ */
+export async function uploadImageToImageKit(
+  data: Uint8Array,
+  mime: string,
+  fileName: string,
+  folder: string,
+  tags: string[]
+): Promise<string> {
+  const endpoint = (process.env.NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT ?? "").replace(/\/+$/, "");
+  const privateKey = process.env.IMAGEKIT_PRIVATE_KEY ?? "";
+  if (!endpoint || !privateKey) {
+    throw new Error("ImageKit not configured (NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT / IMAGEKIT_PRIVATE_KEY)");
+  }
+
+  const body = new FormData();
+  // NOTE: a bare Blob/Buffer in this FormData gets truncated by Bun's
+  // multipart serializer (ImageKit stored 39-byte husks) — a named File
+  // object is serialized correctly in every runtime.
+  body.append("file", new File([new Uint8Array(data)], fileName, { type: mime }));
+  body.append("fileName", fileName);
+  body.append("folder", folder);
+  body.append("useUniqueFileName", "false");
+  body.append("overwriteFile", "true");
+  body.append("tags", tags.join(","));
+
+  const auth = Buffer.from(`${privateKey}:`).toString("base64");
+  let lastError = "";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(IMAGEKIT_UPLOAD_URL, {
+        method: "POST",
+        headers: { Authorization: `Basic ${auth}` },
+        body,
+        signal: AbortSignal.timeout(60_000),
+      });
+      const payload = (await res.json().catch(() => null)) as { url?: string; message?: string } | null;
+      if (!res.ok || !payload?.url) {
+        throw new Error(payload?.message ? payload.message : `HTTP ${res.status}`);
+      }
+      return payload.url;
+    } catch (err) {
+      lastError = message(err);
+      await sleep(700 * attempt + Math.floor(Math.random() * 400));
+    }
+  }
+  throw new Error(`ImageKit upload failed after 3 attempts: ${lastError}`);
+}
+
+/** Build the "Reference images" section appended to a question description. */
+export function referenceImagesSection(urls: string[]): string {
+  if (urls.length === 0) return "";
+  if (urls.length === 1) return `Reference image: ${urls[0]}`;
+  return `Reference images:\n${urls.map((u, i) => `${i + 1}. ${u}`).join("\n")}`;
+}
