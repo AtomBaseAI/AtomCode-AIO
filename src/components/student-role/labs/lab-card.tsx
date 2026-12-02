@@ -1,6 +1,6 @@
 "use client"
 
-import { FlaskConical, Puzzle, Code2, ChevronRight } from 'lucide-react'
+import { FlaskConical, Puzzle, Code2, ChevronRight, Lock } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useState } from 'react'
@@ -15,6 +15,8 @@ interface StudentLabCardProps {
     mcqQuestionsCount: number
     /** 0..100 — graded questions / total questions. */
     progress: number
+    /** Super-admin lock — content frozen; still visible and practiceable. */
+    locked?: boolean
 }
 
 /**
@@ -31,6 +33,7 @@ export default function StudentLabCard({
     codeQuestionsCount,
     mcqQuestionsCount,
     progress,
+    locked = false,
 }: StudentLabCardProps) {
     const isMcq = labType === "code-mcq"
     const done = progress >= 100
@@ -72,6 +75,15 @@ export default function StudentLabCard({
                     <span className='h-1.5 w-1.5 rounded-full bg-green-500' aria-hidden />
                     {done ? 'Done' : 'Active'}
                 </span>
+                {locked && (
+                    <span
+                        className='inline-flex flex-shrink-0 items-center gap-1 rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-xs font-semibold text-red-600 dark:text-red-400'
+                        title='Locked by super admin — content is frozen, you can still practice'
+                    >
+                        <Lock className='h-3 w-3' aria-hidden />
+                        Locked
+                    </span>
+                )}
             </div>
 
             {/* Question tiles */}

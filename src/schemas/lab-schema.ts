@@ -44,6 +44,12 @@ export const LabTableSchema = z.object({
     logo: z.string().nullable(),
     status: z.string(),
     labType: z.string(),
+    /** Super-admin-only hide switch — hidden labs are invisible to every
+     *  other role (admins, staff, students). */
+    hidden: z.boolean(),
+    /** Super-admin-only lock switch — locked labs stay visible (with a
+     *  Locked badge) but are read-only for every role except super admin. */
+    locked: z.boolean(),
     createdAt: z.date(),
     usersCount: z.number(),
     codeQuestionsCount: z.number(),

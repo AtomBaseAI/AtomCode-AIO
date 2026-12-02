@@ -4,6 +4,7 @@ import {
   CircleSlash,
   Code2,
   FlaskConical,
+  Lock,
   Puzzle,
 } from 'lucide-react'
 import { getStudentLabDetail } from '@/data/student/labs'
@@ -117,6 +118,15 @@ const LabOverview = async ({ params }: { params: Promise<{ lid: string }> }) => 
               <FlaskConical className="size-3" />
               {isMcq ? 'Code + MCQ' : 'Code only'}
             </Badge>
+            {lab.locked && (
+              <Badge
+                variant="outline"
+                className="gap-1 border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400 text-[10px]"
+              >
+                <Lock className="size-3" />
+                Locked — content frozen
+              </Badge>
+            )}
             <span className="text-xs font-medium text-muted-foreground">
               {totalQuestions} question{totalQuestions === 1 ? '' : 's'}
             </span>

@@ -54,6 +54,28 @@ function revalidateLab(labId?: string) {
     revalidatePath("/staff/labs");
 }
 
+/**
+ * Lock guard — locked labs are read-only for every role except the super
+ * admin (that is the point of the lock: the super admin freezes curated
+ * lab content while admins/staff keep view access and students keep
+ * practicing). Returns an error message when the caller must be blocked,
+ * else null. Every lab-mutating action composes this in.
+ */
+async function lockedGuardError(
+    labId: string,
+    role?: string
+): Promise<string | null> {
+    const lab = await db.lab.findUnique({
+        where: { id: labId },
+        select: { locked: true },
+    });
+    if (!lab) return "Lab not found.";
+    if (lab.locked && role !== "superadmin") {
+        return "This lab is locked — only the super admin can modify it.";
+    }
+    return null;
+}
+
 /* ────────────────────────────────────────────────────────────────────────
  * Lab CRUD
  * ──────────────────────────────────────────────────────────────────────── */
@@ -104,6 +126,12 @@ export const updatelab = async (values: zInferUpdateLab) => {
         if (!existing) {
             return { error: "Lab not found." };
         }
+        const role = (session.user as { role?: string }).role;
+        if (existing.locked && role !== "superadmin") {
+            return {
+                error: "This lab is locked — only the super admin can modify it.",
+            };
+        }
 
         await db.lab.update({
             where: { id: validated.data.id },
@@ -133,6 +161,10 @@ export const deletelab = async (labId: string) => {
     if (!session) {
         return { error: "Only admins can manage labs." };
     }
+
+    const role = (session.user as { role?: string }).role;
+    const lockError = await lockedGuardError(labId, role);
+    if (lockError) return { error: lockError };
 
     try {
         await db.$transaction(async (tx) => {
@@ -169,6 +201,10 @@ export const addlabusers = async (labId: string, userIds: string[]) => {
     );
     if (validIds.length === 0) return { error: "No students selected." };
 
+    const role = (session.user as { role?: string }).role;
+    const lockError = await lockedGuardError(labId, role);
+    if (lockError) return { error: lockError };
+
     try {
         await db.userLab.createMany({
             data: validIds.map((userId) => ({
@@ -197,6 +233,10 @@ export const deletelabuser = async (userId: string, labId: string) => {
     if (!session) {
         return { error: "Only admins can manage lab enrollments." };
     }
+
+    const role = (session.user as { role?: string }).role;
+    const lockError = await lockedGuardError(labId, role);
+    if (lockError) return { error: lockError };
 
     try {
         await db.$transaction(async (tx) => {
@@ -232,6 +272,10 @@ export const deletelabusersbulk = async (userIds: string[], labId: string) => {
         (id) => typeof id === "string" && id.trim().length > 0
     );
     if (validIds.length === 0) return { error: "No students selected." };
+
+    const role = (session.user as { role?: string }).role;
+    const lockError = await lockedGuardError(labId, role);
+    if (lockError) return { error: lockError };
 
     try {
         const result = await db.$transaction(async (tx) => {
@@ -270,6 +314,10 @@ export const addlabquestions = async (labId: string, questionIds: string[]) => {
     );
     if (validIds.length === 0) return { error: "No questions selected." };
 
+    const role = (session.user as { role?: string }).role;
+    const lockError = await lockedGuardError(labId, role);
+    if (lockError) return { error: lockError };
+
     try {
         await db.lab.update({
             where: { id: labId },
@@ -297,6 +345,10 @@ export const removelabquestion = async (questionId: string, labId: string) => {
     if (!session) {
         return { error: "Only admins can manage lab questions." };
     }
+
+    const role = (session.user as { role?: string }).role;
+    const lockError = await lockedGuardError(labId, role);
+    if (lockError) return { error: lockError };
 
     try {
         const lab = await db.lab.findUnique({
@@ -338,6 +390,10 @@ export const removelabquestionsbulk = async (
     );
     if (validIds.length === 0) return { error: "No questions selected." };
 
+    const role = (session.user as { role?: string }).role;
+    const lockError = await lockedGuardError(labId, role);
+    if (lockError) return { error: lockError };
+
     try {
         await db.$transaction(async (tx) => {
             await tx.userLabCodeData.deleteMany({
@@ -377,6 +433,10 @@ export const addlabmcqs = async (labId: string, mcqIds: string[]) => {
     );
     if (validIds.length === 0) return { error: "No MCQs selected." };
 
+    const role = (session.user as { role?: string }).role;
+    const lockError = await lockedGuardError(labId, role);
+    if (lockError) return { error: lockError };
+
     try {
         const lab = await db.lab.findUnique({
             where: { id: labId },
@@ -408,6 +468,10 @@ export const removelabmcq = async (mcqId: string, labId: string) => {
     if (!session) {
         return { error: "Only admins can manage lab MCQs." };
     }
+
+    const role = (session.user as { role?: string }).role;
+    const lockError = await lockedGuardError(labId, role);
+    if (lockError) return { error: lockError };
 
     try {
         const lab = await db.lab.findUnique({
@@ -443,6 +507,10 @@ export const removelabmcqsbulk = async (mcqIds: string[], labId: string) => {
         (id) => typeof id === "string" && id.trim().length > 0
     );
     if (validIds.length === 0) return { error: "No MCQs selected." };
+
+    const role = (session.user as { role?: string }).role;
+    const lockError = await lockedGuardError(labId, role);
+    if (lockError) return { error: lockError };
 
     try {
         await db.$transaction(async (tx) => {

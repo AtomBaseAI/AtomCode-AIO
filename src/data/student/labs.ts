@@ -18,12 +18,16 @@ export interface StudentLabCardData {
     /** 0..100 — submitted questions / total questions (MCQs only count for code-mcq labs). */
     progress: number
     mcqSubmitted: boolean
+    /** Super-admin lock — frozen content; still visible and practiceable. */
+    locked: boolean
 }
 
 /**
  * Enrolled labs for the signed-in student with progress aggregates.
  * Progress = graded questions (code submissions + MCQ rows, MCQ section
  * only for code-mcq labs) over the lab's total question count.
+ * Hidden labs are excluded (invisible to every role but super admin);
+ * locked labs stay visible — content is frozen but practiceable.
  */
 export const getUserLabsWithProgress = async (uid: string): Promise<StudentLabCardData[]> => {
     try {
@@ -31,7 +35,7 @@ export const getUserLabsWithProgress = async (uid: string): Promise<StudentLabCa
             where: {
                 userId: uid,
                 active: true,
-                lab: { status: "active" },
+                lab: { status: "active", hidden: false },
             },
             include: {
                 lab: {
@@ -86,6 +90,7 @@ export const getUserLabsWithProgress = async (uid: string): Promise<StudentLabCa
                 mcqQuestionsCount: lab._count.mcqQuestions,
                 progress,
                 mcqSubmitted: mcqSubmittedCount > 0,
+                locked: lab.locked,
             }
         })
     } catch (error) {
@@ -102,6 +107,7 @@ export interface StudentLabDetailData {
         logo: string | null
         labType: string
         status: string
+        locked: boolean
     }
     codeQuestions: Array<{
         id: string
@@ -144,9 +150,11 @@ export const getStudentLabDetail = async (labId: string, uid: string): Promise<S
                 logo: true,
                 labType: true,
                 status: true,
+                hidden: true,
+                locked: true,
             },
         })
-        if (!lab || lab.status !== "active") return null
+        if (!lab || lab.status !== "active" || lab.hidden) return null
 
         const [codeQuestions, attempts, mcqQuestions, mcqAttempts] = await Promise.all([
             db.codeQuestion.findMany({
@@ -185,7 +193,14 @@ export const getStudentLabDetail = async (labId: string, uid: string): Promise<S
         const mcqSubmittedRows = mcqAttempts.filter((a) => a.status === "submitted")
 
         return {
-            lab,
+            lab: {
+                id: lab.id,
+                title: lab.title,
+                logo: lab.logo,
+                labType: lab.labType,
+                status: lab.status,
+                locked: lab.locked,
+            },
             codeQuestions: codeQuestions.map((q) => {
                 const attempt = attemptMap.get(q.id)
                 return {
@@ -223,9 +238,9 @@ export const getStudentLabCodeQuestions = async (labId: string, uid: string) => 
 
         const lab = await db.lab.findUnique({
             where: { id: labId },
-            select: { id: true, title: true, status: true, labType: true },
+            select: { id: true, title: true, status: true, labType: true, hidden: true },
         })
-        if (!lab || lab.status !== "active") return null
+        if (!lab || lab.status !== "active" || lab.hidden) return null
 
         const labWithQuestions = await db.lab.findUnique({
             where: { id: labId },
@@ -263,9 +278,9 @@ export const getStudentLabMcqs = async (labId: string, uid: string) => {
 
         const lab = await db.lab.findUnique({
             where: { id: labId },
-            select: { id: true, title: true, status: true, labType: true },
+            select: { id: true, title: true, status: true, labType: true, hidden: true },
         })
-        if (!lab || lab.status !== "active") return null
+        if (!lab || lab.status !== "active" || lab.hidden) return null
         if (lab.labType !== "code-mcq") return { lab, mcqs: [], submitted: false, score: 0 }
 
         const [mcqs, attempts] = await Promise.all([

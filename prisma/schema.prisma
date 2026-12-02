@@ -599,6 +599,14 @@ model UserCourse {
  *             student-facing flows.
  *   labType — "code" | "code-mcq": controls whether the MCQ section
  *             (icon, page, results columns) exists for this lab.
+ *   hidden  — super-admin-only hide switch (same policy as Course/Question
+ *             Group): hidden labs are invisible to admins, staff and
+ *             students everywhere (lists, deep links); only the super
+ *             admin sees them.
+ *   locked  — super-admin-only lock switch: locked labs stay VISIBLE to
+ *             admins/staff/students (with a Locked badge) but every
+ *             mutation (edit, delete, enrollments, question attach/detach)
+ *             is blocked for non-super-admins — students can still practice.
  */
 model Lab {
   id              String            @id @default(uuid())
@@ -607,6 +615,8 @@ model Lab {
   logo            String?
   status          String            @default("active")
   labType         String            @default("code")
+  hidden          Boolean           @default(false)
+  locked          Boolean           @default(false)
   createdAt       DateTime          @default(now())
   userLabs        UserLab[]
   // Questions attach through implicit many-to-many join tables (same

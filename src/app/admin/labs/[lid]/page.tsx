@@ -8,7 +8,10 @@ import {
   PieChart,
   DownloadCloud,
   FlaskConical,
+  Info,
+  Lock,
 } from "lucide-react"
+import { auth } from "@/auth"
 import { getLabById } from "@/data/labs"
 import { TopbarBreadcrumb } from "@/components/topbar-title"
 import { Badge } from "@/components/ui/badge"
@@ -23,7 +26,9 @@ import { EmptyState } from "@/components/shared/empty-state"
  */
 const LabOverview = async ({ params }: { params: Promise<{ lid: string }> }) => {
   const { lid } = await params
-  const lab = await getLabById(lid)
+  const [lab, session] = await Promise.all([getLabById(lid), auth()])
+  const role = (session?.user as { role?: string } | undefined)?.role
+  const isSuperAdmin = role === "superadmin"
 
   if (!lab) {
     return (
@@ -138,12 +143,41 @@ const LabOverview = async ({ params }: { params: Promise<{ lid: string }> }) => 
                   Inactive — hidden from students
                 </Badge>
               )}
+              {lab.hidden && isSuperAdmin && (
+                <Badge
+                  variant="outline"
+                  className="gap-1 border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px]"
+                >
+                  Hidden — super admin only
+                </Badge>
+              )}
+              {lab.locked && (
+                <Badge
+                  variant="outline"
+                  className="gap-1 border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400 text-[10px]"
+                >
+                  <Lock className="size-3" />
+                  Locked
+                </Badge>
+              )}
               <span className="text-xs font-medium text-muted-foreground">
                 {lab._count.userLabs} enrolled · {totalQuestions} question{totalQuestions === 1 ? "" : "s"}
               </span>
             </div>
           </div>
         </div>
+
+        {/* Locked notice — non-super-admins cannot mutate a locked lab;
+            the matching server guards reject every write attempt. */}
+        {lab.locked && !isSuperAdmin && (
+          <div className="flex w-full items-center gap-2 rounded-md border border-dashed border-red-500/40 bg-red-500/5 px-3 py-2">
+            <Info className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+            <p className="text-xs text-red-600 dark:text-red-400">
+              This lab is locked by the super admin — content is view-only.
+              Edits, enrollment changes and question changes are disabled.
+            </p>
+          </div>
+        )}
 
         {/* Section tiles — same tile rhythm as the results-page cards */}
         <div className="grid w-full grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">

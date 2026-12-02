@@ -11,10 +11,15 @@ import type {
  * Lab CRUD reads
  * ──────────────────────────────────────────────────────────────────────── */
 
-/** All labs with the card counts (users / code questions / MCQ questions). */
+/**
+ * All labs with the card counts (users / code questions / MCQ questions).
+ * Hidden labs are filtered out for every role except the super admin
+ * (same visibility policy as courses / question groups).
+ */
 export const getLabs = async () => {
     try {
         return await db.lab.findMany({
+            where: { ...(await visibilityFilter()) },
             orderBy: { createdAt: "desc" },
             select: {
                 id: true,
@@ -22,6 +27,8 @@ export const getLabs = async () => {
                 logo: true,
                 status: true,
                 labType: true,
+                hidden: true,
+                locked: true,
                 createdAt: true,
                 _count: {
                     select: {
@@ -41,9 +48,10 @@ export const getLabs = async () => {
 export const getLabById = async (id: string) => {
     try {
         // _count included for the lab overview pages (admin/staff mirrors);
-        // additive for every other consumer.
+        // additive for every other consumer. Hidden labs resolve as null
+        // for every role except the super admin (deep links 404 for them).
         return await db.lab.findUnique({
-            where: { id },
+            where: { id, ...(await visibilityFilter()) },
             include: {
                 _count: {
                     select: { userLabs: true, codeQuestions: true, mcqQuestions: true },

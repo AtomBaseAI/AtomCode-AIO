@@ -5,10 +5,11 @@ import { LabMcqDataTable } from '@/components/lab-mcqs/lab-mcq-table/lmc-data-ta
 import { columns } from '@/components/lab-mcqs/lab-mcq-table/lmc-columns'
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'
-import { Puzzle } from 'lucide-react'
+import { Lock, Puzzle } from 'lucide-react'
 import { TopbarBreadcrumb } from "@/components/topbar-title"
 import { MCQTableSchema } from "@/schemas/mcq-schema"
 import { z } from "zod"
+import { canManageLab } from "@/lib/lab-access"
 
 async function fetchLab(lid: string) {
     const lab = await getLabById(lid)
@@ -58,6 +59,7 @@ const ViewLabMcqs = async ({ params }: { params: Promise<{ lid: string }> }) => 
     }
 
     const mcqData = await fetchLabMcqs(lid)
+    const canManage = await canManageLab(lab.locked)
 
     // Parse through the table schema so rows match the column definitions
     // (nullable fields are normalized the same way the module MCQ page does).
@@ -89,9 +91,15 @@ const ViewLabMcqs = async ({ params }: { params: Promise<{ lid: string }> }) => 
                         </p>
                     </div>
                     <div className="flex justify-center items-center gap-x-4">
-                        <Link href={`/admin/labs/${lid}/mcq-questions/add`}>
-                            <Button className="bg-green-500 hover:bg-green-700 text-white"> <Puzzle className="mr-2" /> Add MCQs</Button>
-                        </Link>
+                        {canManage ? (
+                            <Link href={`/admin/labs/${lid}/mcq-questions/add`}>
+                                <Button className="bg-green-500 hover:bg-green-700 text-white"> <Puzzle className="mr-2" /> Add MCQs</Button>
+                            </Link>
+                        ) : (
+                            <span className="inline-flex items-center gap-1.5 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400">
+                                <Lock className="size-3.5" /> Locked — MCQ set frozen
+                            </span>
+                        )}
                         <BackBtn />
                     </div>
                 </div>

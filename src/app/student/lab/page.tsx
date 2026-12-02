@@ -55,6 +55,7 @@ const Labs = async () => {
               codeQuestionsCount={lab.codeQuestionsCount}
               mcqQuestionsCount={lab.mcqQuestionsCount}
               progress={lab.progress}
+              locked={lab.locked}
             />
           ))}
         </div>

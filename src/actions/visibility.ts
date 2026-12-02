@@ -79,3 +79,96 @@ export const toggleQuestionGroupHidden = async (
     return { error: "Something went wrong!" };
   }
 };
+
+/* ────────────────────────────────────────────────────────────────────────
+ * Labs — super-admin-only hide + lock toggles.
+ *
+ *   hidden → the lab disappears from every role except the super admin
+ *            (admin labs grid, staff labs grid, student lab cards, deep
+ *            links resolve as "not found" for them).
+ *   locked → the lab stays VISIBLE to everyone (with a Locked badge) but
+ *            is read-only: edit, delete, enrollments and question
+ *            attach/detach are blocked for non-super-admins. Students can
+ *            still practice the frozen content.
+ * ──────────────────────────────────────────────────────────────────────── */
+
+const ToggleLabStateSchema = z.object({
+  id: z.string().min(1),
+  value: z.boolean(),
+});
+
+/** Lab-scoped cache invalidation for visibility toggles. */
+function revalidateLabVisibility(labId: string) {
+  revalidatePath("/admin/labs");
+  revalidatePath("/staff/labs");
+  revalidatePath("/superadmin/labs");
+  revalidatePath("/student/lab");
+  revalidatePath(`/admin/labs/${labId}`);
+  revalidatePath(`/staff/labs/${labId}`);
+  revalidatePath(`/superadmin/labs/${labId}`);
+  revalidatePath(`/student/lab/${labId}`);
+}
+
+/** Hide or unhide a lab (super admin only). */
+export const toggleLabHidden = async (
+  values: z.infer<typeof ToggleLabStateSchema>
+) => {
+  const session = await requireSuperAdmin();
+  if (!session) return { error: "Unauthorized" };
+
+  const parsed = ToggleLabStateSchema.safeParse(values);
+  if (!parsed.success) return { error: "Invalid request" };
+
+  try {
+    const existing = await db.lab.findUnique({
+      where: { id: parsed.data.id },
+      select: { id: true },
+    });
+    if (!existing) return { error: "Lab not found" };
+
+    await db.lab.update({
+      where: { id: parsed.data.id },
+      data: { hidden: parsed.data.value },
+    });
+    revalidateLabVisibility(parsed.data.id);
+    return {
+      success: parsed.data.value
+        ? "Lab hidden — visible only to super admin"
+        : "Lab visible to everyone again",
+    };
+  } catch {
+    return { error: "Something went wrong!" };
+  }
+};
+
+/** Lock or unlock a lab (super admin only). */
+export const toggleLabLocked = async (
+  values: z.infer<typeof ToggleLabStateSchema>
+) => {
+  const session = await requireSuperAdmin();
+  if (!session) return { error: "Unauthorized" };
+
+  const parsed = ToggleLabStateSchema.safeParse(values);
+  if (!parsed.success) return { error: "Invalid request" };
+
+  try {
+    const existing = await db.lab.findUnique({
+      where: { id: parsed.data.id },
+      select: { id: true },
+    });
+    if (!existing) return { error: "Lab not found" };
+
+    await db.lab.update({
+      where: { id: parsed.data.id },
+      data: { locked: parsed.data.value },
+    });
+    revalidateLabVisibility(parsed.data.id);
+    return {
+      success: parsed.data.value
+        ? "Lab locked — read-only for admins and staff"
+        : "Lab unlocked — admins can manage it again",
+    };
+  } catch {
+    return { error: "Something went wrong!" };
+  }
+};

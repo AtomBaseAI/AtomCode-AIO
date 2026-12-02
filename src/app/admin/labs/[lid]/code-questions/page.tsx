@@ -4,9 +4,10 @@ import Link from 'next/link'
 import React from 'react'
 import { LabQuestionDataTable } from "@/components/lab-questions/lab-question-table/lq-data-table"
 import { columns } from "@/components/lab-questions/lab-question-table/lq-columns"
-import { Package } from "lucide-react"
+import { Lock, Package } from "lucide-react"
 import BackBtn from '@/components/backbtn'
 import { TopbarBreadcrumb } from "@/components/topbar-title"
+import { canManageLab } from "@/lib/lab-access"
 
 async function fetchLab(lid: string) {
     const lab = await getLabById(lid)
@@ -22,6 +23,7 @@ const ViewLabCodeQuestions = async ({ params }: { params: Promise<{ lid: string 
     const lab = await fetchLab(lid)
     const labQuestions = await fetchLabQuestions(lid)
     const questionsData = labQuestions || [];
+    const canManage = await canManageLab(lab?.locked)
 
     return (
         <>
@@ -40,9 +42,15 @@ const ViewLabCodeQuestions = async ({ params }: { params: Promise<{ lid: string 
                         </p>
                     </div>
                     <div className="flex justify-center items-center gap-x-4">
-                        <Link href={`/admin/labs/${lid}/code-questions/add`}>
-                            <Button className="bg-green-500 hover:bg-green-700 text-white"> <Package className="mr-2" /> Add Questions</Button>
-                        </Link>
+                        {canManage ? (
+                            <Link href={`/admin/labs/${lid}/code-questions/add`}>
+                                <Button className="bg-green-500 hover:bg-green-700 text-white"> <Package className="mr-2" /> Add Questions</Button>
+                            </Link>
+                        ) : (
+                            <span className="inline-flex items-center gap-1.5 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400">
+                                <Lock className="size-3.5" /> Locked — question set frozen
+                            </span>
+                        )}
 
                         <BackBtn />
                     </div>

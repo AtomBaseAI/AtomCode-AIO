@@ -34,7 +34,8 @@ const StaffLabs = async () => {
           on each card to browse users, questions and results.
         </p>
       </div>
-      <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {/* Same responsive rhythm as /admin/labs and the student labs grid. */}
+      <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {labsData.length === 0 ? (
           <div className="col-span-full">
             <EmptyState
